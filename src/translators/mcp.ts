@@ -5,10 +5,18 @@ import type {
 } from "../types.js";
 import { parameterizeMcpSecrets } from "../utils/redact.js";
 
-export function sanitizeAgyMcpServerName(name: string): string {
-  const cleaned = name
+export function sanitizeAgyMcpServerName(name: string, maxLen = 16): string {
+  let cleaned = name
     .replace(/[^A-Za-z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
+  if (cleaned.length > maxLen) {
+    cleaned = cleaned.slice(0, maxLen);
+    const lastSep = Math.max(cleaned.lastIndexOf("-"), cleaned.lastIndexOf("_"));
+    if (lastSep >= 4) {
+      cleaned = cleaned.slice(0, lastSep);
+    }
+    cleaned = cleaned.replace(/[-_]+$/g, "");
+  }
   return cleaned || "mcp-server";
 }
 
@@ -196,7 +204,7 @@ export function translateMcpServers(input: TranslateMcpInput): {
             severity: "info",
             category: "mcp",
             sourcePath: server.sourcePath,
-            message: `Renamed MCP server '${server.name}' to '${agyName}' for Antigravity (tool names allow only letters, digits, _ and -).`,
+            message: `Renamed MCP server '${server.name}' to '${agyName}' for Antigravity (tool names allow only [A-Za-z0-9_-] and max 64 chars total).`,
           });
         }
         agyServers[agyName] = config;

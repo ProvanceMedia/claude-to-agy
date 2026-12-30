@@ -159,10 +159,53 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
   }
 
   if (bundledProjectRefs.length > 0 && input.targetAgy) {
-    const indexLines = bundledProjectRefs.map(
-      (r) => `- **${r.projectSlug}** — [${r.title}](./${r.path})`,
-    );
-    const skillBody = `# Migrated Claude Code Project Memories\n\nReference notes imported from Claude Code auto-memory directories.\n\n## Index\n\n${indexLines.join("\n")}\n`;
+    const byProject = new Map<string, typeof bundledProjectRefs>();
+    for (const ref of bundledProjectRefs) {
+      const list = byProject.get(ref.projectSlug) ?? [];
+      list.push(ref);
+      byProject.set(ref.projectSlug, list);
+    }
+
+    const projectSections: string[] = [];
+    const summaryLines: string[] = [];
+    for (const [slug, refs] of Array.from(byProject.entries()).sort((a, b) =>
+      a[0].localeCompare(b[0]),
+    )) {
+      summaryLines.push(
+        `- **${slug}** (${refs.length} ${refs.length === 1 ? "entry" : "entries"}) — \`./references/${slug}/\``,
+      );
+      projectSections.push(
+        `## ${slug}\n\n${refs.map((r) => `- [${r.title}](./${slug}/${r.fileName})`).join("\n")}`,
+      );
+    }
+
+    actions.push({
+      kind: "create",
+      targetPath: path.join(
+        input.agyGlobalSkillsDir,
+        "claude-project-memories",
+        "references",
+        "INDEX.md",
+      ),
+      targetProduct: "agy",
+      category: "memory",
+      description: `Create claude-project-memories full index (${bundledProjectRefs.length} entries)`,
+      content: `# Migrated Claude Code Project Memories Index\n\n${projectSections.join("\n\n")}\n`,
+    });
+
+    const skillBody = [
+      "# Migrated Claude Code Project Memories",
+      "",
+      `Reference archive containing ${bundledProjectRefs.length} note(s) across ${byProject.size} project(s), imported from Claude Code auto-memory directories.`,
+      "",
+      "Browse the full entry list in [references/INDEX.md](./references/INDEX.md).",
+      "",
+      "## Projects",
+      "",
+      ...summaryLines,
+      "",
+    ].join("\n");
+
     actions.push({
       kind: "create",
       targetPath: path.join(
@@ -172,7 +215,7 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
       ),
       targetProduct: "agy",
       category: "memory",
-      description: `Create claude-project-memories skill index (${bundledProjectRefs.length} entries)`,
+      description: `Create claude-project-memories skill (${byProject.size} projects, ${bundledProjectRefs.length} entries)`,
       content: serializeFrontmatter(
         {
           name: "claude-project-memories",

@@ -206,7 +206,7 @@ describe("browser-local web converter", () => {
     const mcpConfig = JSON.parse(strFromU8(outFiles["my-claude/mcp_config.json"]));
     expect(mcpConfig.mcpServers.legacy.command).toBe("npx");
     expect(mcpConfig.mcpServers.api.env.OPENAI_API_KEY).toBe("${OPENAI_API_KEY}");
-    expect(mcpConfig.mcpServers["Bright-Data-Scraping-API"]).toBeDefined();
+    expect(mcpConfig.mcpServers["Bright-Data"]).toBeDefined();
     expect(mcpConfig.mcpServers["Bright Data (Scraping API)"]).toBeUndefined();
     expect(JSON.stringify(mcpConfig)).not.toContain(fakeSecret);
   });

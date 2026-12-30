@@ -4,6 +4,7 @@ import { translateAgents } from "../src/translators/agents.js";
 import { translateMcpServers } from "../src/translators/mcp.js";
 import { translatePermissions } from "../src/translators/permissions.js";
 import { translateRulesAndInstructions } from "../src/translators/rules.js";
+import { translateMemoriesAndExport } from "../src/translators/memory.js";
 import { toGeminiCommandToml, translateSkillsAndCommands } from "../src/translators/skills.js";
 import { sanitizeScanForJson } from "../src/reporter.js";
 import { containsEmbeddedSecret, redactMcpServer, redactObject } from "../src/utils/redact.js";
@@ -327,13 +328,13 @@ describe("translators", () => {
     });
 
     const serversMap = mcpOut.actions[0].jsonPayload!.mcpServers as Record<string, unknown>;
-    expect(serversMap["Bright-Data-Scraping-API"]).toBeDefined();
+    expect(serversMap["Bright-Data"]).toBeDefined();
     expect(serversMap["Bright Data (Scraping API)"]).toBeUndefined();
     expect(
       mcpOut.warnings.some(
         (w) =>
           w.severity === "info" &&
-          w.message.includes("Renamed MCP server 'Bright Data (Scraping API)' to 'Bright-Data-Scraping-API'"),
+          w.message.includes("Renamed MCP server 'Bright Data (Scraping API)' to 'Bright-Data'"),
       ),
     ).toBe(true);
 
@@ -365,5 +366,47 @@ describe("translators", () => {
           w.message.includes("24000"),
       ),
     ).toBe(true);
+  });
+
+  it("keeps claude-project-memories SKILL.md under 24KB by writing full index to references/INDEX.md", () => {
+    const entries = Array.from({ length: 200 }, (_, i) => ({
+      filename: `project_entry_${i}_with_a_long_descriptive_filename.md`,
+      sourcePath: `/mem/entry_${i}.md`,
+      name: `Detailed project memory entry number ${i} about architecture conventions`,
+      type: "project" as const,
+      body: `Details for entry ${i}.`,
+    }));
+
+    const out = translateMemoriesAndExport({
+      autoMemories: [
+        {
+          encodedDir: "-Users-alice-dev-big-app",
+          memoryDir: "/mem",
+          resolvedProjectPath: "/nonexistent/big-app",
+          isTempPath: false,
+          entries,
+        },
+      ],
+      targetAgy: true,
+      targetGemini: false,
+      agyGlobalRulesDir: "/agy/rules",
+      agyGlobalSkillsDir: "/agy/skills",
+      agyArchiveDir: "/agy/archive",
+      geminiGlobalDir: "/g",
+      geminiGlobalMdPath: "/g/GEMINI.md",
+      geminiGlobalSkillsDir: "/g/skills",
+    });
+
+    const skillMd = out.actions.find((a) =>
+      a.targetPath.endsWith(path.join("claude-project-memories", "SKILL.md")),
+    );
+    const indexMd = out.actions.find((a) =>
+      a.targetPath.endsWith(path.join("claude-project-memories", "references", "INDEX.md")),
+    );
+    expect(skillMd).toBeDefined();
+    expect(indexMd).toBeDefined();
+    expect(Buffer.byteLength(skillMd!.content!, "utf8")).toBeLessThan(24_000);
+    expect(skillMd!.content).toContain("references/INDEX.md");
+    expect(indexMd!.content).toContain("entry-199");
   });
 });

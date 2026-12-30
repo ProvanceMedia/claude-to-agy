@@ -12,10 +12,18 @@ const SENSITIVE_KEY_RE =
 const SENSITIVE_VAL_RE =
   /(?:github_pat_[A-Za-z0-9_]+|gh[pous]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._-]{8,})/i;
 
-function sanitizeAgyMcpServerName(name) {
-  const cleaned = String(name || "")
+function sanitizeAgyMcpServerName(name, maxLen = 16) {
+  let cleaned = String(name || "")
     .replace(/[^A-Za-z0-9_-]+/g, "-")
     .replace(/^-+|-+$/g, "");
+  if (cleaned.length > maxLen) {
+    cleaned = cleaned.slice(0, maxLen);
+    const lastSep = Math.max(cleaned.lastIndexOf("-"), cleaned.lastIndexOf("_"));
+    if (lastSep >= 4) {
+      cleaned = cleaned.slice(0, lastSep);
+    }
+    cleaned = cleaned.replace(/[-_]+$/g, "");
+  }
   return cleaned || "mcp-server";
 }
 
@@ -442,7 +450,7 @@ export function convertExportInBrowser(input, fflateLib) {
             const agyName = disambiguateName(sanitizeAgyMcpServerName(name), agyMcpServers);
             if (agyName !== name) {
               warnings.push(
-                `Renamed MCP server '${name}' to '${agyName}' for Antigravity (tool names allow only letters, digits, _ and -).`,
+                `Renamed MCP server '${name}' to '${agyName}' for Antigravity (tool names allow only [A-Za-z0-9_-] and max 64 chars total).`,
               );
             }
             agyMcpServers[agyName] = agyConfig;
