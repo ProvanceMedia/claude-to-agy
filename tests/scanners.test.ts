@@ -207,4 +207,28 @@ describe("scanners", () => {
     expect(claudeAiExport!.conversations).toHaveLength(1);
     expect(warnings.some((w) => w.message.includes("unsafe zip entry"))).toBe(true);
   });
+
+  it("skips home directory as workspace so global ~/.claude/ items are never duplicated", () => {
+    const home = makeTempDir("c2a-home-dedupe-");
+    fs.mkdirSync(path.join(home, ".claude", "skills", "lint"), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, ".claude", "skills", "lint", "SKILL.md"),
+      "---\nname: lint\ndescription: Run lint\n---\nLint.\n",
+    );
+    fs.writeFileSync(path.join(home, ".claude", "CLAUDE.md"), "# Global\n");
+
+    const scan = scanAllSources({
+      homeDir: home,
+      platform: "linux",
+      workspaceDir: home,
+    });
+
+    expect(scan.skills).toHaveLength(1);
+    expect(scan.instructions).toHaveLength(1);
+    expect(
+      scan.warnings.some((w) =>
+        w.message.includes("Skipped workspace scan for home directory"),
+      ),
+    ).toBe(true);
+  });
 });

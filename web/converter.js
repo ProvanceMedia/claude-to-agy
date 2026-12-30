@@ -12,6 +12,24 @@ const SENSITIVE_KEY_RE =
 const SENSITIVE_VAL_RE =
   /(?:github_pat_[A-Za-z0-9_]+|gh[pous]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{12,}|xox[baprs]-[A-Za-z0-9-]{12,}|AIza[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|Bearer\s+[A-Za-z0-9._-]{8,})/i;
 
+function sanitizeAgyMcpServerName(name) {
+  const cleaned = String(name || "")
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "mcp-server";
+}
+
+function disambiguateName(base, taken) {
+  if (!Object.prototype.hasOwnProperty.call(taken, base)) {
+    return base;
+  }
+  let n = 2;
+  while (Object.prototype.hasOwnProperty.call(taken, `${base}-${n}`)) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+}
+
 function slugify(name) {
   return (
     String(name || "")
@@ -395,6 +413,7 @@ export function convertExportInBrowser(input, fflateLib) {
         });
 
         if (targetAgy) {
+          let agyConfig = null;
           if (transport === "sse") {
             if (wrapSse && url) {
               const args = ["-y", "mcp-remote", url];
@@ -403,7 +422,7 @@ export function convertExportInBrowser(input, fflateLib) {
                   args.push("--header", `${hk}: ${hv}`);
                 }
               }
-              agyMcpServers[name] = { command: "npx", args };
+              agyConfig = { command: "npx", args };
               warnings.push(`Wrapped legacy SSE MCP server '${name}' with mcp-remote.`);
             } else {
               warnings.push(
@@ -411,13 +430,22 @@ export function convertExportInBrowser(input, fflateLib) {
               );
             }
           } else if (transport === "http" && url) {
-            agyMcpServers[name] = { url, ...(headers ? { headers } : {}) };
+            agyConfig = { url, ...(headers ? { headers } : {}) };
           } else if (typeof raw.command === "string") {
-            agyMcpServers[name] = {
+            agyConfig = {
               command: raw.command,
               ...(Array.isArray(raw.args) ? { args: raw.args } : {}),
               ...(env ? { env } : {}),
             };
+          }
+          if (agyConfig) {
+            const agyName = disambiguateName(sanitizeAgyMcpServerName(name), agyMcpServers);
+            if (agyName !== name) {
+              warnings.push(
+                `Renamed MCP server '${name}' to '${agyName}' for Antigravity (tool names allow only letters, digits, _ and -).`,
+              );
+            }
+            agyMcpServers[agyName] = agyConfig;
           }
         }
 

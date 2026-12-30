@@ -5,6 +5,24 @@ import type {
 } from "../types.js";
 import { parameterizeMcpSecrets } from "../utils/redact.js";
 
+export function sanitizeAgyMcpServerName(name: string): string {
+  const cleaned = name
+    .replace(/[^A-Za-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned || "mcp-server";
+}
+
+function disambiguateName(base: string, taken: Record<string, unknown>): string {
+  if (!Object.prototype.hasOwnProperty.call(taken, base)) {
+    return base;
+  }
+  let n = 2;
+  while (Object.prototype.hasOwnProperty.call(taken, `${base}-${n}`)) {
+    n += 1;
+  }
+  return `${base}-${n}`;
+}
+
 export interface TranslateMcpInput {
   mcpServers: DiscoveredMcpServer[];
   targetAgy: boolean;
@@ -170,7 +188,19 @@ export function translateMcpServers(input: TranslateMcpInput): {
     if (input.targetAgy) {
       const { config, warning } = buildAgyServerConfig(server, Boolean(input.wrapSse));
       if (warning) warnings.push(warning);
-      if (config) agyServers[server.name] = config;
+      if (config) {
+        const sanitizedBase = sanitizeAgyMcpServerName(server.name);
+        const agyName = disambiguateName(sanitizedBase, agyServers);
+        if (agyName !== server.name) {
+          warnings.push({
+            severity: "info",
+            category: "mcp",
+            sourcePath: server.sourcePath,
+            message: `Renamed MCP server '${server.name}' to '${agyName}' for Antigravity (tool names allow only letters, digits, _ and -).`,
+          });
+        }
+        agyServers[agyName] = config;
+      }
     }
     if (input.targetGemini) {
       const config = buildGeminiServerConfig(server);

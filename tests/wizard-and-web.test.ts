@@ -114,6 +114,8 @@ describe("interactive wizard", () => {
     });
 
     expect(result.mode).toBe("dry-run");
+    expect(captured).not.toContain("Migrate detected workspace");
+    expect(captured).not.toContain("To apply this migration:");
     expect(captured).toContain("Dry run only — no files were written.");
     expect(fs.existsSync(path.join(home, ".gemini"))).toBe(false);
   });
@@ -159,6 +161,10 @@ describe("browser-local web converter", () => {
           type: "sse",
           url: "https://example.com/sse",
         },
+        "Bright Data (Scraping API)": {
+          command: "npx",
+          args: ["-y", "@brightdata/mcp"],
+        },
       },
     });
 
@@ -200,6 +206,8 @@ describe("browser-local web converter", () => {
     const mcpConfig = JSON.parse(strFromU8(outFiles["my-claude/mcp_config.json"]));
     expect(mcpConfig.mcpServers.legacy.command).toBe("npx");
     expect(mcpConfig.mcpServers.api.env.OPENAI_API_KEY).toBe("${OPENAI_API_KEY}");
+    expect(mcpConfig.mcpServers["Bright-Data-Scraping-API"]).toBeDefined();
+    expect(mcpConfig.mcpServers["Bright Data (Scraping API)"]).toBeUndefined();
     expect(JSON.stringify(mcpConfig)).not.toContain(fakeSecret);
   });
 });

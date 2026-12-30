@@ -31,7 +31,10 @@ export interface WizardResult {
   installedSkill?: boolean;
 }
 
-function hasWorkspaceClaudeArtifacts(dir: string): boolean {
+function hasWorkspaceClaudeArtifacts(dir: string, homeDir: string): boolean {
+  if (path.resolve(dir) === path.resolve(homeDir)) {
+    return false;
+  }
   return (
     exists(path.join(dir, "CLAUDE.md")) ||
     exists(path.join(dir, "CLAUDE.local.md")) ||
@@ -87,7 +90,7 @@ export async function runInteractiveWizard(
     output.write(line + "\n");
   };
 
-  const detectedWs = hasWorkspaceClaudeArtifacts(cwd) ? cwd : undefined;
+  const detectedWs = hasWorkspaceClaudeArtifacts(cwd, paths.homeDir) ? cwd : undefined;
 
   if (!isTTY) {
     write("claude-to-agy (non-interactive mode — showing read-only scan)");
@@ -169,7 +172,9 @@ export async function runInteractiveWizard(
       );
       if (wsAns.trim()) {
         const resolved = path.resolve(expandHome(wsAns, deps.homeDir));
-        if (fs.existsSync(resolved)) {
+        if (resolved === path.resolve(paths.homeDir)) {
+          write("  (Skipping home directory ~ as workspace — global ~/.claude/ is already scanned.)");
+        } else if (fs.existsSync(resolved)) {
           workspaceDir = resolved;
         } else {
           write(`  (Skipping missing workspace path: ${resolved})`);
@@ -239,7 +244,7 @@ export async function runInteractiveWizard(
 
     const plan = buildMigrationPlan(scan, migrateOpts);
     write("");
-    write(formatPlanReport(plan, { isDryRun: true, verbose: false }));
+    write(formatPlanReport(plan, { isDryRun: true, verbose: false, showApplyHint: false }));
     write("");
 
     const confirmAns = await ask(

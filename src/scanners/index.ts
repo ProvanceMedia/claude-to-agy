@@ -1,3 +1,5 @@
+import os from "node:os";
+import path from "node:path";
 import type { ScanOptions, ScanResult, SourceProduct } from "../types.js";
 import { scanClaudeCodeGlobal, scanClaudeCodeWorkspace } from "./claude-code.js";
 import { scanClaudeDesktop } from "./claude-desktop.js";
@@ -38,8 +40,19 @@ export function scanAllSources(options: ScanOptions = {}): ScanResult {
   }
 
   if (activeSources.has("claude-code-workspace") && options.workspaceDir) {
-    const wsScan = scanClaudeCodeWorkspace(options.workspaceDir);
-    mergeInto(result, wsScan);
+    const resolvedHome = path.resolve(options.homeDir ?? os.homedir());
+    const resolvedWs = path.resolve(options.workspaceDir);
+    if (resolvedWs === resolvedHome) {
+      result.warnings.push({
+        severity: "info",
+        category: "general",
+        message:
+          "Skipped workspace scan for home directory (~) to avoid duplicating global ~/.claude/ files.",
+      });
+    } else {
+      const wsScan = scanClaudeCodeWorkspace(options.workspaceDir);
+      mergeInto(result, wsScan);
+    }
   }
 
   if (activeSources.has("claude-desktop")) {

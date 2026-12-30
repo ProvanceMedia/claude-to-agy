@@ -114,6 +114,7 @@ export function formatScanReport(scan: ScanResult): string {
 export interface FormatPlanOptions {
   isDryRun?: boolean;
   verbose?: boolean;
+  showApplyHint?: boolean;
 }
 
 function summarizeDestination(paths: string[]): string {
@@ -144,6 +145,8 @@ export function formatPlanReport(
       : (isDryRunOrOpts.isDryRun ?? true);
   const verbose =
     typeof isDryRunOrOpts === "boolean" ? false : Boolean(isDryRunOrOpts.verbose);
+  const showApplyHint =
+    typeof isDryRunOrOpts === "boolean" ? true : (isDryRunOrOpts.showApplyHint ?? true);
 
   const header = isDryRun
     ? "Migration Plan (Dry Run — no files written)"
@@ -245,7 +248,7 @@ export function formatPlanReport(
     lines.push("", c.dim("Pass --verbose to list every individual file action."));
   }
 
-  if (isDryRun) {
+  if (isDryRun && showApplyHint) {
     lines.push(
       "",
       c.bold("To apply this migration:"),
@@ -277,7 +280,7 @@ export function formatExecutionReport(
   }
 
   lines.push(
-    `  ${hasClaudePlugins ? "3" : "2"}. To revert everything from this run: ${c.cyan(`claude-to-agy rollback ${result.runId}`)}`,
+    `  ${hasClaudePlugins ? "3" : "2"}. To revert everything from this run: ${c.cyan(`npx github:ProvanceMedia/claude-to-agy rollback ${result.runId}`)}`,
   );
 
   if (

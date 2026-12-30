@@ -305,4 +305,65 @@ describe("translators", () => {
     expect(sanitizedScan.permissions[0].raw).toBe("***REDACTED_PERMISSION_WITH_SECRET***");
     expect(sanitizedScan.permissions[1].raw).toBe("Bash(git status)");
   });
+
+  it("sanitizes AGY MCP server names with spaces/parens and warns on >24KB skill bodies", () => {
+    const mcpOut = translateMcpServers({
+      mcpServers: [
+        {
+          source: "claude-desktop",
+          scope: "global",
+          sourcePath: "/u/claude_desktop_config.json",
+          name: "Bright Data (Scraping API)",
+          transport: "stdio",
+          command: "npx",
+          args: ["-y", "@brightdata/mcp"],
+          raw: { command: "npx" },
+        },
+      ],
+      targetAgy: true,
+      targetGemini: false,
+      agyMcpConfigPath: "/agy/mcp_config.json",
+      geminiSettingsPath: "/g/settings.json",
+    });
+
+    const serversMap = mcpOut.actions[0].jsonPayload!.mcpServers as Record<string, unknown>;
+    expect(serversMap["Bright-Data-Scraping-API"]).toBeDefined();
+    expect(serversMap["Bright Data (Scraping API)"]).toBeUndefined();
+    expect(
+      mcpOut.warnings.some(
+        (w) =>
+          w.severity === "info" &&
+          w.message.includes("Renamed MCP server 'Bright Data (Scraping API)' to 'Bright-Data-Scraping-API'"),
+      ),
+    ).toBe(true);
+
+    const skillOut = translateSkillsAndCommands({
+      skills: [
+        {
+          scope: "global",
+          sourcePath: "/u/.claude/skills/big-skill/SKILL.md",
+          skillDir: "/u/.claude/skills/big-skill",
+          name: "big-skill",
+          frontmatter: { name: "big-skill", description: "Very large skill" },
+          body: "a".repeat(25_000),
+          extraFiles: [],
+        },
+      ],
+      commands: [],
+      targetAgy: true,
+      targetGemini: false,
+      agyGlobalSkillsDir: "/agy/skills",
+      geminiGlobalSkillsDir: "/g/skills",
+      geminiGlobalCommandsDir: "/g/commands",
+    });
+
+    expect(
+      skillOut.warnings.some(
+        (w) =>
+          w.severity === "warn" &&
+          w.message.includes("big-skill") &&
+          w.message.includes("24000"),
+      ),
+    ).toBe(true);
+  });
 });

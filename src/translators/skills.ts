@@ -52,6 +52,8 @@ export function toGeminiCommandToml(cmd: DiscoveredCommand): string {
   return `description = "${description}"\nprompt = """\n${escapeTomlMultilineString(prompt.trim())}\n"""\n`;
 }
 
+export const AGY_SKILL_MAX_BYTES = 24_000;
+
 export interface TranslateSkillsInput {
   skills: DiscoveredSkill[];
   commands: DiscoveredCommand[];
@@ -98,6 +100,17 @@ export function translateSkillsAndCommands(input: TranslateSkillsInput): {
     const isGlobal = skill.scope === "global";
 
     if (input.targetAgy) {
+      const bodyBytes = Buffer.byteLength(skill.body, "utf8");
+      if (bodyBytes > AGY_SKILL_MAX_BYTES) {
+        warnings.push({
+          severity: "warn",
+          category: "skills",
+          sourcePath: skill.sourcePath,
+          message: `Skill '${slug}' SKILL.md body is ${bodyBytes} bytes; Antigravity only loads the first ${AGY_SKILL_MAX_BYTES} bytes.`,
+          suggestion:
+            "Move bulky sections into references/ and link to them from SKILL.md (or ask /migrate-from-claude to split it).",
+        });
+      }
       const targetDir = path.join(
         isGlobal
           ? input.agyGlobalSkillsDir
