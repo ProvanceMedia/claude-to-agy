@@ -11,7 +11,14 @@ import {
   formatScanReport,
 } from "./reporter.js";
 import { scanAllSources } from "./scanners/index.js";
-import { buildGeminiMemoryPrompt, syncGeminiApp, type SyncGeminiOptions, type SyncGeminiResult } from "./gemini-app.js";
+import {
+  buildGeminiMemoryPrompt,
+  formatGeminiSyncGuide,
+  syncGeminiApp,
+  type GeminiSyncMode,
+  type SyncGeminiOptions,
+  type SyncGeminiResult,
+} from "./gemini-app.js";
 import { AGY_RULE_MAX_BYTES } from "./translators/rules.js";
 import type { MigrateOptions, TargetKind } from "./types.js";
 import { copyDirRecursive, exists, isDirectory, readJsonSafe } from "./utils/fs.js";
@@ -410,19 +417,32 @@ export async function runInteractiveWizard(
     });
     if (geminiMem.prompt) {
       const syncAns = await ask(
-        "Copy your Claude memory to the clipboard and open Gemini app / gemini.google.com to save it? [y/N]: ",
+        "Sync your Claude memory to Gemini? 1) Skip  2) Gemini Business (Workspace)  3) Gemini app / gemini.google.com [default: 1]: ",
       );
-      if (parseYesNo(syncAns, false)) {
+      const cleanSync = syncAns.trim().toLowerCase();
+      let syncMode: GeminiSyncMode | null = null;
+      if (cleanSync === "2" || cleanSync === "business" || cleanSync === "workspace") {
+        syncMode = "business";
+      } else if (
+        cleanSync === "3" ||
+        cleanSync === "y" ||
+        cleanSync === "yes" ||
+        cleanSync === "app" ||
+        cleanSync === "web"
+      ) {
+        syncMode = "auto";
+      }
+      if (syncMode) {
         const runSync = deps.syncGemini ?? syncGeminiApp;
         const syncRes = runSync({
           homeDir: deps.homeDir,
           platform: deps.platform,
           pluginName: migrateOpts.pluginName,
+          mode: syncMode,
         });
-        if (syncRes.found && syncRes.opened) {
-          write(
-            `  Opened Gemini (${syncRes.opened.mode}): ${syncRes.opened.target}. Press Cmd+V / Ctrl+V to save your memory.`,
-          );
+        if (syncRes.found) {
+          write("");
+          write(formatGeminiSyncGuide(syncRes));
         }
       }
     }

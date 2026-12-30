@@ -109,15 +109,18 @@ equivalents.
    `settings.json`).
 3. Provide the exact rollback command in case they want to undo the run.
 
-### 6. Optional: Sync Memory into Consumer Gemini (`Gemini.app` / `gemini.google.com`)
+### 6. Optional: Sync Memory into Gemini Business or Consumer Gemini
 
-Consumer Gemini (`Gemini.app` and `gemini.google.com`) does not read local
-`~/.gemini/` files. If the user wants their Claude memory in consumer Gemini:
+Cloud Gemini apps do not read local `~/.gemini/` files. If the user wants their Claude memory in Gemini:
 
-1. Run `npx github:ProvanceMedia/claude-to-agy sync-gemini` to save
-   `gemini-app-memory.txt`, copy the prompt to the clipboard, and open
-   `/Applications/Gemini.app` if installed (or `https://gemini.google.com/saved-info`).
-2. If the user explicitly asks AGY to paste it for them and `cua-driver` is
-   available, check whether `Gemini.app` is signed in, paste the prompt into
-   **Settings > Personal Intelligence / Saved info** (or a chat), and ask the
-   user to handle any login or macOS permission prompt directly.
+1. **Google Workspace / Gemini Business (recommended for Work accounts)**:
+   - Run `npx github:ProvanceMedia/claude-to-agy sync-gemini --business` to save `gemini-app-memory.txt` and frontmatter-free `claude-memory-export.md`, copy the prompt to the clipboard, and open `https://enterprise.gemini.google.com`.
+   - Go to **Customize > Memory > Import with Gemini**, attach `claude-memory-export.md` (or paste from clipboard), and send.
+   - Start a new chat and ask what Gemini remembers to verify cross-chat recall.
+2. **Personal Google account**:
+   - Run `npx github:ProvanceMedia/claude-to-agy sync-gemini` (or `--web`) to open `/Applications/Gemini.app` or `https://gemini.google.com/saved-info` and paste the prompt into **Saved info / Personal Intelligence**.
+3. **Troubleshooting consent errors or `/saved-info` redirects**:
+   - Check that **Web & App Activity** is ON at `https://myactivity.google.com/activitycontrols`.
+   - On Google Workspace accounts, consumer `gemini.google.com` often hides **Saved info** and redirects `/saved-info` to `/app`; use Gemini Business (`https://enterprise.gemini.google.com`) instead.
+   - Workspace admins can confirm **Enable memory and personalisation** is ON at `https://gemini.admin.google.com/configurations` (and verify `Gemini app` / `Gemini for business` are ON in `https://admin.google.com` under **AI and agents > Settings**).
+4. If the user explicitly asks AGY to perform the UI steps via `cua-driver`, pause immediately for any password, 2FA, CAPTCHA, or OS permission prompt and let the user complete it directly.

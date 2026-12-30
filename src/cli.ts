@@ -14,7 +14,11 @@ import {
   sanitizeScanForJson,
 } from "./reporter.js";
 import { scanAllSources } from "./scanners/index.js";
-import { syncGeminiApp } from "./gemini-app.js";
+import {
+  formatGeminiSyncGuide,
+  syncGeminiApp,
+  type GeminiSyncMode,
+} from "./gemini-app.js";
 import { runInteractiveWizard } from "./wizard.js";
 import type {
   AgyLayout,
@@ -243,14 +247,24 @@ program
 program
   .command("sync-gemini")
   .description(
-    "Copy your migrated Claude memory to the clipboard and open Gemini app (or gemini.google.com/saved-info)",
+    "Export migrated Claude memory for Gemini Business (Workspace), Gemini app, or gemini.google.com/saved-info",
   )
   .option("--plugin-name <name>", "AGY plugin directory name", "migrated-claude")
+  .option(
+    "--business",
+    "Open Gemini Business (enterprise.gemini.google.com) for Google Workspace accounts",
+  )
   .option("--web", "Open gemini.google.com/saved-info in the browser even if Gemini.app is installed")
   .option("--dry-run", "Print the formatted memory prompt without copying or opening Gemini")
   .action((opts) => {
+    const mode: GeminiSyncMode = opts.business
+      ? "business"
+      : opts.web
+        ? "web"
+        : "auto";
     const res = syncGeminiApp({
       pluginName: String(opts.pluginName ?? "migrated-claude"),
+      mode,
       preferWeb: Boolean(opts.web),
       dryRun: Boolean(opts.dryRun),
     });
@@ -267,20 +281,7 @@ program
       return;
     }
 
-    process.stdout.write(`Saved prompt to: ${res.savedFilePath}\n`);
-    process.stdout.write(
-      res.copiedToClipboard
-        ? "Copied memory prompt to your clipboard.\n"
-        : "Could not copy automatically — open the saved file above and copy it.\n",
-    );
-    if (res.opened) {
-      process.stdout.write(
-        `Opened Gemini (${res.opened.mode}): ${res.opened.target}\n`,
-      );
-    }
-    process.stdout.write(
-      "Paste (Cmd+V / Ctrl+V) into Saved info / Personal Intelligence or a Gemini chat to save it.\n",
-    );
+    process.stdout.write(formatGeminiSyncGuide(res) + "\n");
   });
 
 program

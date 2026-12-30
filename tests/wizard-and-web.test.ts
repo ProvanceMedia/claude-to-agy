@@ -5,7 +5,11 @@ import { PassThrough } from "node:stream";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatPlanReport } from "../src/reporter.js";
-import { syncGeminiApp } from "../src/gemini-app.js";
+import {
+  formatGeminiSyncGuide,
+  GEMINI_BUSINESS_URL,
+  syncGeminiApp,
+} from "../src/gemini-app.js";
 import type { MigrationPlan } from "../src/types.js";
 import { runInteractiveWizard } from "../src/wizard.js";
 // @ts-expect-error — plain ESM module shared directly with the browser web converter
@@ -282,6 +286,34 @@ describe("interactive wizard", () => {
       }),
     });
     expect(webRes.opened?.mode).toBe("web");
+
+    const businessRes = syncGeminiApp({
+      homeDir: home,
+      platform: "darwin",
+      pluginName: "migrated-claude",
+      mode: "business",
+      detectAppFn: () => ({ installed: true, appPath: "/Applications/Gemini.app" }),
+      copyFn: () => true,
+      openFn: (opts) => ({
+        mode: opts.mode === "business" ? "business" : "web",
+        target: GEMINI_BUSINESS_URL,
+      }),
+    });
+    expect(businessRes.opened).toEqual({
+      mode: "business",
+      target: "https://enterprise.gemini.google.com",
+    });
+    expect(businessRes.markdownFilePath).toBeDefined();
+    const mdContent = fs.readFileSync(businessRes.markdownFilePath!, "utf8");
+    expect(mdContent).toContain("# Migrated Claude Memory");
+    expect(mdContent).toContain("Prefers UK English and short sentences.");
+    expect(mdContent).not.toContain("trigger: always_on");
+
+    const guide = formatGeminiSyncGuide(businessRes);
+    expect(guide).toContain("https://enterprise.gemini.google.com");
+    expect(guide).toContain("https://myactivity.google.com/activitycontrols");
+    expect(guide).toContain("https://gemini.admin.google.com/configurations");
+    expect(guide).toContain("claude-memory-export.md");
   });
 });
 
@@ -364,6 +396,14 @@ describe("browser-local web converter", () => {
     expect(outFiles["my-claude/skills/docs-bot/references/style.md"]).toBeDefined();
     expect(outFiles["claude-archive/INDEX.md"]).toBeDefined();
     expect(outFiles["INSTALL.md"]).toBeDefined();
+    expect(outFiles["claude-memory-export.md"]).toBeDefined();
+    const exportedMd = strFromU8(outFiles["claude-memory-export.md"]);
+    expect(exportedMd).toContain("# Migrated Claude Memory");
+    expect(exportedMd).toContain("Prefers concise summaries.");
+    expect(exportedMd).not.toContain("trigger: always_on");
+    const installMd = strFromU8(outFiles["INSTALL.md"]);
+    expect(installMd).toContain("https://enterprise.gemini.google.com");
+    expect(installMd).toContain("https://myactivity.google.com/activitycontrols");
     expect(outFiles["gemini/claude-ai-memory.md"]).toBeDefined();
     expect(outFiles["gemini/settings-mcp-snippet.json"]).toBeDefined();
 

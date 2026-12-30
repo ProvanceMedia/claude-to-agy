@@ -262,7 +262,7 @@ function getExt(fileName) {
   return fileName.slice(idx);
 }
 
-function buildInstallGuide(pluginSlug, targetAgy, targetGemini, envVars) {
+function buildInstallGuide(pluginSlug, targetAgy, targetGemini, envVars, hasMemory) {
   const lines = [
     "# How to Install Your Migrated Claude Pack",
     "",
@@ -294,6 +294,19 @@ function buildInstallGuide(pluginSlug, targetAgy, targetGemini, envVars) {
       "1. Copy `gemini/skills/*` into `~/.gemini/skills/`.",
       "2. Copy `gemini/claude-ai-memory.md` (if present) into `~/.gemini/` and add the line from `gemini/GEMINI-import.md` to `~/.gemini/GEMINI.md`.",
       "3. Merge `gemini/settings-mcp-snippet.json` (if present) into `~/.gemini/settings.json`.",
+      "",
+    );
+  }
+  if (hasMemory) {
+    lines.push(
+      "## Gemini Business & Consumer Gemini Memory",
+      "",
+      "1. **Google Workspace / Gemini Business (recommended for Work accounts)**: Open `https://enterprise.gemini.google.com`, go to **Customize > Memory > Import with Gemini**, attach `claude-memory-export.md` (at the root of this zip), and send.",
+      "2. **Personal Google account**: Open `https://gemini.google.com/saved-info` (or `Gemini.app`) and paste the contents of `claude-memory-export.md` into Saved info or a chat.",
+      "3. **If Gemini asks for memory consent or `/saved-info` redirects**:",
+      "   - Turn **Web & App Activity** ON at `https://myactivity.google.com/activitycontrols`.",
+      "   - On Google Workspace accounts, consumer `gemini.google.com` often hides Saved info. Use `https://enterprise.gemini.google.com` instead.",
+      "   - Workspace admins can check **Enable memory and personalisation** at `https://gemini.admin.google.com/configurations` (and confirm `Gemini app` / `Gemini for business` are ON in `https://admin.google.com` under **AI and agents > Settings**).",
       "",
     );
   }
@@ -625,9 +638,19 @@ export function convertExportInBrowser(input, fflateLib) {
     addText("claude-archive/INDEX.md", indexLines.join("\n") + "\n");
   }
 
+  if (conversationsMemory) {
+    addText("claude-memory-export.md", `# Migrated Claude Memory\n\n${conversationsMemory}\n`);
+  }
+
   addText(
     "INSTALL.md",
-    buildInstallGuide(pluginSlug, targetAgy, targetGemini, Array.from(envVars).sort()),
+    buildInstallGuide(
+      pluginSlug,
+      targetAgy,
+      targetGemini,
+      Array.from(envVars).sort(),
+      Boolean(conversationsMemory),
+    ),
   );
 
   const zipBytes = zipSync(files);

@@ -70,7 +70,7 @@ npx github:ProvanceMedia/claude-to-agy rollback <run-id>
 | `migrate` | Same as `plan` by default; pass `--apply` to execute with atomic writes and backups. |
 | `rollback [runId]` | Restore backed-up files and delete files created by a previous migration run (`--list` shows history). |
 | `install-skill` | Install the bundled `claude-to-agy` Antigravity plugin and/or Gemini CLI skill. |
-| `sync-gemini` | Copy your migrated Claude memory to the clipboard and open `Gemini.app` (if installed) or `gemini.google.com/saved-info`. |
+| `sync-gemini` | Save `gemini-app-memory.txt` and `claude-memory-export.md`, copy the prompt to your clipboard, and open Gemini Business (`--business`), `Gemini.app`, or `gemini.google.com/saved-info` (`--web`). |
 | `cheatsheet` | Display a quick mapping of Claude Code habits and slash commands to AGY and Gemini CLI. |
 
 ### Useful Flags
@@ -89,6 +89,30 @@ npx github:ProvanceMedia/claude-to-agy rollback <run-id>
 - `--include-temp-memories` — include auto-memory directories from `/tmp` or `/var/folders`
 - `--all-project-memories` — write project memories into every existing decoded project folder
 - `--force` — overwrite conflicting entries during JSON merges
+
+## Syncing Memory to Gemini Business & Gemini App
+
+Antigravity and Gemini CLI read local files under `~/.gemini/`. Gemini web and desktop apps use cloud memory instead:
+
+```bash
+# Google Workspace / Gemini Business (recommended for Work accounts)
+npx github:ProvanceMedia/claude-to-agy sync-gemini --business
+
+# Personal Google account (opens Gemini.app on macOS, or gemini.google.com/saved-info)
+npx github:ProvanceMedia/claude-to-agy sync-gemini
+npx github:ProvanceMedia/claude-to-agy sync-gemini --web
+```
+
+`sync-gemini` writes both `gemini-app-memory.txt` (clipboard prompt) and `claude-memory-export.md` (clean Markdown without frontmatter) into your plugin folder with mode `0600`.
+
+- **Google Workspace / Gemini Business**: Open <https://enterprise.gemini.google.com> → **Customize → Memory → Import with Gemini**, attach `claude-memory-export.md` (or paste from clipboard), and send. Test recall in a new chat.
+- **Personal Google account**: Paste into `Gemini.app` or <https://gemini.google.com/saved-info>.
+
+### Troubleshooting Missing Memory / Consent Errors
+
+1. Turn **Web & App Activity** ON at <https://myactivity.google.com/activitycontrols>.
+2. On Google Workspace accounts, consumer `gemini.google.com` often hides **Saved info** and redirects `/saved-info` back to `/app`. Use Gemini Business (<https://enterprise.gemini.google.com>) instead.
+3. Workspace admins can confirm **Enable memory and personalisation** is ON at <https://gemini.admin.google.com/configurations>, and confirm `Gemini app` and `Gemini for business` are ON in <https://admin.google.com> under **AI and agents → Settings**.
 
 ## Security & Privacy Guarantees
 
