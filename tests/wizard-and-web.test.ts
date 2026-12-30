@@ -1,0 +1,205 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { PassThrough } from "node:stream";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
+import { afterEach, describe, expect, it } from "vitest";
+import { formatPlanReport } from "../src/reporter.js";
+import type { MigrationPlan } from "../src/types.js";
+import { runInteractiveWizard } from "../src/wizard.js";
+// @ts-expect-error — plain ESM module shared directly with the browser web converter
+import { convertExportInBrowser } from "../web/converter.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix = "c2a-ww-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+describe("compact plan preview", () => {
+  it("groups bulk actions and truncates checklist in compact mode, while verbose prints all", () => {
+    const actions: MigrationPlan["actions"] = [
+      {
+        kind: "create",
+        targetPath: "/home/u/.gemini/config/plugins/migrated-claude/plugin.json",
+        targetProduct: "agy",
+        category: "general",
+        description: "Create manifest",
+      },
+      ...Array.from({ length: 50 }, (_, i) => ({
+        kind: "create" as const,
+        targetPath: `/home/u/.gemini/config/plugins/migrated-claude/skills/claude-project-memories/references/app/mem-${i}.md`,
+        targetProduct: "agy" as const,
+        category: "memory" as const,
+        description: `Memory ${i}`,
+      })),
+    ];
+
+    const plan: MigrationPlan = {
+      actions,
+      warnings: [{ severity: "info", category: "memory", message: "Sample warning" }],
+      agyAppPermissionChecklist: {
+        allow: Array.from({ length: 15 }, (_, i) => `Terminal commands: cmd-${i}`),
+        ask: [],
+        deny: [],
+      },
+      summary: { general: 1, memory: 50 },
+    };
+
+    const compact = formatPlanReport(plan, { isDryRun: true, verbose: false });
+    expect(compact).toContain("50 action(s)");
+    expect(compact).toContain("... and 5 more (re-run with --verbose to list all)");
+    expect(compact).toContain("Sample warning");
+    expect(compact).not.toContain("mem-49.md");
+
+    const verbose = formatPlanReport(plan, { isDryRun: true, verbose: true });
+    expect(verbose).toContain("mem-49.md");
+    expect(verbose).toContain("cmd-14");
+  });
+});
+
+describe("interactive wizard", () => {
+  it("exits cleanly in non-TTY mode with a read-only scan", async () => {
+    const home = makeTempDir("c2a-wiz-nontty-");
+    const out = new PassThrough();
+    let captured = "";
+    out.on("data", (chunk) => {
+      captured += String(chunk);
+    });
+
+    const result = await runInteractiveWizard({
+      homeDir: home,
+      platform: "linux",
+      cwd: home,
+      output: out,
+      isTTY: false,
+    });
+
+    expect(result.mode).toBe("non-interactive");
+    expect(captured).toContain("non-interactive mode");
+    expect(captured).toContain("migrate --dry-run");
+  });
+
+  it("walks through prompts and respects dry-run decline without writing files", async () => {
+    const home = makeTempDir("c2a-wiz-tty-");
+    fs.mkdirSync(path.join(home, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(home, ".claude", "CLAUDE.md"), "# Hello\nRules.\n");
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let captured = "";
+    output.on("data", (chunk) => {
+      captured += String(chunk);
+    });
+
+    // Queue answers: target=3, workspace="", export="", installSkill="n", apply="n"
+    input.write("3\n\n\nn\nn\n");
+    input.end();
+
+    const result = await runInteractiveWizard({
+      homeDir: home,
+      platform: "linux",
+      cwd: home,
+      input,
+      output,
+      isTTY: true,
+    });
+
+    expect(result.mode).toBe("dry-run");
+    expect(captured).toContain("Dry run only — no files were written.");
+    expect(fs.existsSync(path.join(home, ".gemini"))).toBe(false);
+  });
+});
+
+describe("browser-local web converter", () => {
+  it("converts Claude.ai export zip + Claude Desktop config, wraps SSE, and redacts secrets", () => {
+    const fakeSecret = "sk-ant-webtestsecret1234567890";
+    const exportZip = zipSync({
+      "memories.json": strToU8(JSON.stringify({ conversations_memory: "Prefers concise summaries." })),
+      "projects.json": strToU8(
+        JSON.stringify([
+          {
+            uuid: "p1",
+            name: "Docs Bot",
+            description: "Documentation helper",
+            prompt_template: "Write clear docs.",
+            docs: [{ uuid: "d1", file_name: "style.md", content: "# Style\nShort sentences." }],
+          },
+        ]),
+      ),
+      "conversations.json": strToU8(
+        JSON.stringify([
+          {
+            uuid: "c1",
+            name: "Launch Plan",
+            created_at: "2026-12-01T10:00:00Z",
+            chat_messages: [{ sender: "human", text: "Let's ship!" }],
+          },
+        ]),
+      ),
+      "../escape.txt": strToU8("nope"),
+    });
+
+    const desktopJson = JSON.stringify({
+      mcpServers: {
+        api: {
+          command: "node",
+          args: ["mcp.js"],
+          env: { OPENAI_API_KEY: fakeSecret },
+        },
+        legacy: {
+          type: "sse",
+          url: "https://example.com/sse",
+        },
+      },
+    });
+
+    const res = convertExportInBrowser(
+      {
+        claudeExportZipBytes: exportZip,
+        claudeDesktopJsonText: desktopJson,
+        target: "both",
+        wrapSse: true,
+        useEnvVars: true,
+        pluginName: "my-claude",
+      },
+      { unzipSync, zipSync },
+    );
+
+    // Preview must never leak raw secrets
+    const previewJson = JSON.stringify(res.preview);
+    expect(previewJson).not.toContain(fakeSecret);
+    expect(res.preview.hasMemory).toBe(true);
+    expect(res.preview.projectCount).toBe(1);
+    expect(res.preview.docCount).toBe(1);
+    expect(res.preview.conversationCount).toBe(1);
+    expect(res.preview.envVars).toContain("OPENAI_API_KEY");
+    expect(res.warnings.some((w: string) => w.includes("unsafe zip entry"))).toBe(true);
+
+    // Output ZIP contents
+    const outFiles = unzipSync(res.zipBytes);
+    const pluginManifest = JSON.parse(strFromU8(outFiles["my-claude/plugin.json"]));
+    expect(pluginManifest.name).toBe("my-claude");
+    expect(pluginManifest.version).toBe("0.1.0");
+    expect(outFiles["my-claude/rules/claude-ai-memory.md"]).toBeDefined();
+    expect(outFiles["my-claude/skills/claude-project-docs-bot/SKILL.md"]).toBeDefined();
+    expect(outFiles["my-claude/skills/claude-project-docs-bot/references/style.md"]).toBeDefined();
+    expect(outFiles["claude-archive/INDEX.md"]).toBeDefined();
+    expect(outFiles["INSTALL.md"]).toBeDefined();
+    expect(outFiles["gemini/claude-ai-memory.md"]).toBeDefined();
+    expect(outFiles["gemini/settings-mcp-snippet.json"]).toBeDefined();
+
+    const mcpConfig = JSON.parse(strFromU8(outFiles["my-claude/mcp_config.json"]));
+    expect(mcpConfig.mcpServers.legacy.command).toBe("npx");
+    expect(mcpConfig.mcpServers.api.env.OPENAI_API_KEY).toBe("${OPENAI_API_KEY}");
+    expect(JSON.stringify(mcpConfig)).not.toContain(fakeSecret);
+  });
+});

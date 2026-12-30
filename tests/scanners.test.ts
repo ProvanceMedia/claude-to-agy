@@ -1,0 +1,210 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { strToU8, zipSync } from "fflate";
+import { afterEach, describe, expect, it } from "vitest";
+import { scanAllSources, scanClaudeAiExport } from "../src/scanners/index.js";
+import { decodeClaudeProjectPath, isTempProjectPath } from "../src/utils/paths.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(prefix = "c2a-scan-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("path utilities", () => {
+  it("decodes hyphenated and dotted project paths via backtracking", () => {
+    const tree: Record<string, string[]> = {
+      "/": ["Users"],
+      "/Users": ["alice"],
+      "/Users/alice": ["dev", "other"],
+      "/Users/alice/dev": ["control-system", "control", ".agents"],
+      "/Users/alice/dev/control-system": [],
+      "/Users/alice/dev/control": ["other"],
+      "/Users/alice/dev/.agents": [],
+    };
+    const listDir = (dir: string) => tree[dir] ?? null;
+
+    expect(
+      decodeClaudeProjectPath("-Users-alice-dev-control-system", listDir),
+    ).toBe("/Users/alice/dev/control-system");
+    expect(
+      decodeClaudeProjectPath("-Users-alice-dev--agents", listDir),
+    ).toBe("/Users/alice/dev/.agents");
+  });
+
+  it("identifies temp project paths", () => {
+    expect(isTempProjectPath("/private/tmp/claude-test")).toBe(true);
+    expect(isTempProjectPath("-private-var-folders-3x-abc")).toBe(true);
+    expect(isTempProjectPath("/Users/alice/dev/my-app")).toBe(false);
+  });
+});
+
+describe("scanners", () => {
+  it("scans Claude Code global, workspace, and Claude Desktop configs", () => {
+    const home = makeTempDir("c2a-home-");
+    const ws = path.join(home, "dev", "my-app");
+    fs.mkdirSync(path.join(home, ".claude", "skills", "deploy"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".claude", "commands", "git"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".claude", "agents"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".claude", "projects", "-private-tmp-throwaway", "memory"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(home, ".claude", "projects", "-fake-real-proj", "memory"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(ws, ".claude", "rules", "frontend"), { recursive: true });
+    fs.mkdirSync(path.join(home, ".config", "Claude"), { recursive: true });
+
+    fs.writeFileSync(path.join(home, ".claude", "CLAUDE.md"), "# Global Instructions\nUse TypeScript.\n");
+    fs.writeFileSync(
+      path.join(home, ".claude", "skills", "deploy", "SKILL.md"),
+      "---\nname: deploy\ndescription: Deploy app\n---\nRun deploy.\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "skills", "deploy", "helper.sh"),
+      "#!/bin/sh\necho ok\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "commands", "git", "commit.md"),
+      "---\ndescription: Smart commit\n---\nCommit $ARGUMENTS\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "agents", "reviewer.md"),
+      "---\nname: reviewer\ndescription: Code reviewer\ntools: Read, Bash\n---\nReview code.\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "settings.json"),
+      JSON.stringify({
+        permissions: { allow: ["Bash(git status *)"], deny: ["Read(.env)"] },
+        hooks: {
+          PreToolUse: [
+            {
+              matcher: "Bash",
+              hooks: [{ type: "command", command: "echo guard", timeout: 10 }],
+            },
+          ],
+        },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude.json"),
+      JSON.stringify({
+        mcpServers: {
+          github: { command: "npx", args: ["-y", "@modelcontextprotocol/server-github"], env: { GITHUB_TOKEN: "ghp_1234567890abcdef12345" } },
+          legacy: { type: "sse", url: "https://example.com/sse" },
+        },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "projects", "-private-tmp-throwaway", "memory", "temp.md"),
+      "---\nname: Temp\ntype: project\n---\nNoise\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".claude", "projects", "-fake-real-proj", "memory", "prefs.md"),
+      "---\nname: Concise\ndescription: Prefer concise replies\ntype: feedback\n---\nKeep answers brief.\n",
+    );
+    fs.writeFileSync(
+      path.join(home, ".config", "Claude", "claude_desktop_config.json"),
+      JSON.stringify({
+        mcpServers: {
+          sqlite: { command: "sqlite-mcp", args: ["db.sqlite"] },
+        },
+      }),
+    );
+    fs.writeFileSync(path.join(ws, "CLAUDE.md"), "# Workspace\nFollow repo conventions.\n");
+    fs.writeFileSync(
+      path.join(ws, ".claude", "rules", "frontend", "react.md"),
+      "---\npaths:\n  - \"*.tsx\"\ndescription: React rules\n---\nUse hooks.\n",
+    );
+    fs.writeFileSync(
+      path.join(ws, ".mcp.json"),
+      JSON.stringify({
+        mcpServers: {
+          api: { url: "https://mcp.example.com/mcp" },
+        },
+      }),
+    );
+
+    const scan = scanAllSources({
+      homeDir: home,
+      platform: "linux",
+      workspaceDir: ws,
+    });
+
+    expect(scan.instructions).toHaveLength(2);
+    expect(scan.rules).toHaveLength(1);
+    expect(scan.rules[0].pathsGlobs).toEqual(["*.tsx"]);
+    expect(scan.skills).toHaveLength(1);
+    expect(scan.skills[0].extraFiles).toEqual(["helper.sh"]);
+    expect(scan.commands).toHaveLength(1);
+    expect(scan.commands[0].relativeName).toBe("git/commit");
+    expect(scan.agents).toHaveLength(1);
+    expect(scan.mcpServers.map((s) => s.name).sort()).toEqual(["api", "github", "legacy", "sqlite"]);
+    expect(scan.mcpServers.find((s) => s.name === "legacy")?.transport).toBe("sse");
+    expect(scan.permissions).toHaveLength(2);
+    expect(scan.hooks).toHaveLength(1);
+    expect(scan.skippedTempMemoryCount).toBe(1);
+    expect(scan.autoMemories).toHaveLength(1);
+    expect(scan.autoMemories[0].entries[0].type).toBe("feedback");
+  });
+
+  it("parses Claude.ai zip exports and rejects unsafe zip traversal entries", () => {
+    const dir = makeTempDir("c2a-zip-");
+    const zipPath = path.join(dir, "export.zip");
+    const zipped = zipSync({
+      "users.json": strToU8(JSON.stringify([{ full_name: "Alice", email_address: "alice@example.com" }])),
+      "memories.json": strToU8(
+        JSON.stringify({
+          conversations_memory: "Alice prefers TypeScript and concise answers.",
+          project_memories: { "proj-1": "Project uses Vitest." },
+        }),
+      ),
+      "projects.json": strToU8(
+        JSON.stringify([
+          {
+            uuid: "proj-1",
+            name: "Migration Toolkit",
+            description: "Build migration CLI",
+            prompt_template: "Write clean TypeScript.",
+            docs: [{ uuid: "d1", file_name: "notes.md", content: "# Notes\nDetails here." }],
+          },
+        ]),
+      ),
+      "conversations.json": strToU8(
+        JSON.stringify([
+          {
+            uuid: "c1",
+            name: "Design Discussion",
+            created_at: "2026-10-01T10:00:00Z",
+            updated_at: "2026-10-01T11:00:00Z",
+            chat_messages: [
+              { sender: "human", text: "Hello", created_at: "2026-10-01T10:00:00Z" },
+              { sender: "assistant", text: "Hi Alice!", created_at: "2026-10-01T10:01:00Z" },
+            ],
+          },
+        ]),
+      ),
+      "../evil.txt": strToU8("malicious"),
+    });
+    fs.writeFileSync(zipPath, zipped);
+
+    const { claudeAiExport, warnings } = scanClaudeAiExport(zipPath);
+    expect(claudeAiExport).toBeDefined();
+    expect(claudeAiExport!.user?.fullName).toBe("Alice");
+    expect(claudeAiExport!.conversationsMemory).toContain("TypeScript");
+    expect(claudeAiExport!.projects).toHaveLength(1);
+    expect(claudeAiExport!.projects[0].docs).toHaveLength(1);
+    expect(claudeAiExport!.conversations).toHaveLength(1);
+    expect(warnings.some((w) => w.message.includes("unsafe zip entry"))).toBe(true);
+  });
+});

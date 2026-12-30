@@ -1,0 +1,8 @@
+{
+  "name": "claude-to-agy",
+  "version": "0.1.0",
+  "description": "Guided migration skill and reference docs for moving from Claude Code, Claude Desktop, and Claude.ai exports to Google Antigravity (AGY) and Gemini CLI.",
+  "author": "claude-to-agy contributors",
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/ProvanceMedia/claude-to-agy"
+}

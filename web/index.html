@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>claude-to-agy — Move from Claude to Antigravity &amp; Gemini CLI</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="hero">
+        <div class="badge">100% local in your browser &middot; Files never leave your device</div>
+        <h1>Claude &rarr; Antigravity &amp; Gemini CLI</h1>
+        <p class="subtitle">
+          Drop your Claude.ai export (<code>.zip</code>) and/or <code>claude_desktop_config.json</code>
+          to download a ready-to-install Antigravity plugin and Gemini CLI bundle.
+        </p>
+      </header>
+
+      <section class="grid">
+        <label class="dropzone" id="export-drop">
+          <input type="file" id="export-input" accept=".zip" hidden />
+          <span class="drop-title">Claude.ai Data Export</span>
+          <span class="drop-hint">Drop <code>data-export.zip</code> or click to browse</span>
+          <span class="drop-status" id="export-status">Optional</span>
+        </label>
+
+        <label class="dropzone" id="desktop-drop">
+          <input type="file" id="desktop-input" accept=".json" hidden />
+          <span class="drop-title">Claude Desktop Config</span>
+          <span class="drop-hint">Drop <code>claude_desktop_config.json</code> or click to browse</span>
+          <span class="drop-status" id="desktop-status">Optional</span>
+        </label>
+      </section>
+
+      <section class="card options">
+        <h2>Options</h2>
+        <div class="option-row">
+          <fieldset>
+            <legend>Target</legend>
+            <label><input type="radio" name="target" value="agy" /> Antigravity plugin</label>
+            <label><input type="radio" name="target" value="gemini-cli" /> Gemini CLI</label>
+            <label><input type="radio" name="target" value="both" checked /> Both</label>
+          </fieldset>
+
+          <div class="toggles">
+            <label><input type="checkbox" id="opt-wrap-sse" checked /> Wrap legacy SSE MCPs with <code>mcp-remote</code></label>
+            <label><input type="checkbox" id="opt-use-env" checked /> Replace secrets with <code>${VAR}</code> placeholders</label>
+          </div>
+        </div>
+        <label class="plugin-name-row">
+          Plugin folder name:
+          <input type="text" id="opt-plugin-name" value="migrated-claude" />
+        </label>
+      </section>
+
+      <section class="card preview" id="preview-card" hidden>
+        <h2>Redacted Preview</h2>
+        <div class="stats" id="preview-stats"></div>
+        <ul class="warnings" id="preview-warnings"></ul>
+        <button class="primary-btn" id="download-btn" type="button">
+          Download Migration Pack (.zip)
+        </button>
+      </section>
+
+      <section class="card cli-card">
+        <h2>Migrating Claude Code (<code>~/.claude/</code>)?</h2>
+        <p>
+          For skills, auto-memory, hooks, permissions, and workspace rules, run the interactive terminal wizard:
+        </p>
+        <div class="code-row">
+          <pre id="cmd-npx">npx claude-to-agy</pre>
+          <button class="copy-btn" data-copy="cmd-npx" type="button">Copy</button>
+        </div>
+        <div class="code-row">
+          <pre id="cmd-install">npx claude-to-agy install-skill --target both</pre>
+          <button class="copy-btn" data-copy="cmd-install" type="button">Copy</button>
+        </div>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
