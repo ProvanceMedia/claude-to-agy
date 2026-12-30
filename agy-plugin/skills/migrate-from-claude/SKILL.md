@@ -28,7 +28,7 @@ parts that benefit from human-level rewriting.
 ### 1. Discover What Exists (Read-Only)
 
 Run the deterministic scanner first (prefer the installed binary, fall back to
-`npx claude-to-agy`):
+`npx github:ProvanceMedia/claude-to-agy`):
 
 ```bash
 claude-to-agy scan --json

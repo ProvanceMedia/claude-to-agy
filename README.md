@@ -7,11 +7,7 @@ Migrate your **Claude Code**, **Claude Desktop**, and **Claude.ai** setup into *
 ### 1. One-Command Interactive Wizard (Recommended)
 
 ```bash
-# Directly from GitHub (works immediately, zero install)
 npx github:ProvanceMedia/claude-to-agy
-
-# Or from npm (once published)
-npx claude-to-agy
 ```
 
 Running with no arguments starts a guided wizard that scans your setup (read-only), asks which target(s) you want (`Antigravity`, `Gemini CLI`, or `Both`), lets you include a project workspace or Claude.ai export `.zip`, prints a compact preview, and writes files only after you confirm. (In non-interactive pipes/CI, it prints a read-only scan and exits cleanly.)
@@ -20,7 +16,7 @@ Running with no arguments starts a guided wizard that scans your setup (read-onl
 
 ```bash
 # From the CLI helper
-npx claude-to-agy install-skill --target both
+npx github:ProvanceMedia/claude-to-agy install-skill --target both
 
 # Or install the bundled plugin directly with agy
 agy plugin install ./agy-plugin
@@ -51,17 +47,17 @@ Antigravity includes a built-in `/migrate-agent-settings` importer for global Cl
 
 ```bash
 # 1. Read-only scan (never prints secret values)
-npx claude-to-agy scan --workspace /path/to/repo --export ~/Downloads/claude-export.zip
+npx github:ProvanceMedia/claude-to-agy scan --workspace /path/to/repo --export ~/Downloads/claude-export.zip
 
 # 2. Compact preview (dry-run is the default; add --verbose to list every file)
-npx claude-to-agy migrate --dry-run --target both --workspace /path/to/repo
+npx github:ProvanceMedia/claude-to-agy migrate --dry-run --target both --workspace /path/to/repo
 
 # 3. Apply the migration (writes a full backup manifest)
-npx claude-to-agy migrate --apply --target both --workspace /path/to/repo
+npx github:ProvanceMedia/claude-to-agy migrate --apply --target both --workspace /path/to/repo
 
 # 4. Roll back a run at any time
-npx claude-to-agy rollback --list
-npx claude-to-agy rollback <run-id>
+npx github:ProvanceMedia/claude-to-agy rollback --list
+npx github:ProvanceMedia/claude-to-agy rollback <run-id>
 ```
 
 | Command | Description |
