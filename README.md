@@ -70,6 +70,7 @@ npx github:ProvanceMedia/claude-to-agy rollback <run-id>
 | `migrate` | Same as `plan` by default; pass `--apply` to execute with atomic writes and backups. |
 | `rollback [runId]` | Restore backed-up files and delete files created by a previous migration run (`--list` shows history). |
 | `install-skill` | Install the bundled `claude-to-agy` Antigravity plugin and/or Gemini CLI skill. |
+| `sync-gemini` | Copy your migrated Claude memory to the clipboard and open `Gemini.app` (if installed) or `gemini.google.com/saved-info`. |
 | `cheatsheet` | Display a quick mapping of Claude Code habits and slash commands to AGY and Gemini CLI. |
 
 ### Useful Flags

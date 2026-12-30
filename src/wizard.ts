@@ -11,6 +11,7 @@ import {
   formatScanReport,
 } from "./reporter.js";
 import { scanAllSources } from "./scanners/index.js";
+import { buildGeminiMemoryPrompt, syncGeminiApp, type SyncGeminiOptions, type SyncGeminiResult } from "./gemini-app.js";
 import { AGY_RULE_MAX_BYTES } from "./translators/rules.js";
 import type { MigrateOptions, TargetKind } from "./types.js";
 import { copyDirRecursive, exists, isDirectory, readJsonSafe } from "./utils/fs.js";
@@ -25,6 +26,7 @@ export interface WizardDeps {
   isTTY?: boolean;
   bundledPluginDir?: string;
   openUrl?: (url: string) => void;
+  syncGemini?: (options: SyncGeminiOptions) => SyncGeminiResult;
 }
 
 interface MissingManifestDownload {
@@ -399,6 +401,30 @@ export async function runInteractiveWizard(
     );
     if (installedSkill) {
       write("  Installed bundled migrate-from-claude skill.");
+    }
+
+    const geminiMem = buildGeminiMemoryPrompt({
+      homeDir: deps.homeDir,
+      platform: deps.platform,
+      pluginName: migrateOpts.pluginName,
+    });
+    if (geminiMem.prompt) {
+      const syncAns = await ask(
+        "Copy your Claude memory to the clipboard and open Gemini app / gemini.google.com to save it? [y/N]: ",
+      );
+      if (parseYesNo(syncAns, false)) {
+        const runSync = deps.syncGemini ?? syncGeminiApp;
+        const syncRes = runSync({
+          homeDir: deps.homeDir,
+          platform: deps.platform,
+          pluginName: migrateOpts.pluginName,
+        });
+        if (syncRes.found && syncRes.opened) {
+          write(
+            `  Opened Gemini (${syncRes.opened.mode}): ${syncRes.opened.target}. Press Cmd+V / Ctrl+V to save your memory.`,
+          );
+        }
+      }
     }
 
     return {

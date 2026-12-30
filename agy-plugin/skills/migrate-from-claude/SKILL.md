@@ -108,3 +108,16 @@ equivalents.
    were emitted, since App UI rules are stored separately from CLI
    `settings.json`).
 3. Provide the exact rollback command in case they want to undo the run.
+
+### 6. Optional: Sync Memory into Consumer Gemini (`Gemini.app` / `gemini.google.com`)
+
+Consumer Gemini (`Gemini.app` and `gemini.google.com`) does not read local
+`~/.gemini/` files. If the user wants their Claude memory in consumer Gemini:
+
+1. Run `npx github:ProvanceMedia/claude-to-agy sync-gemini` to save
+   `gemini-app-memory.txt`, copy the prompt to the clipboard, and open
+   `/Applications/Gemini.app` if installed (or `https://gemini.google.com/saved-info`).
+2. If the user explicitly asks AGY to paste it for them and `cua-driver` is
+   available, check whether `Gemini.app` is signed in, paste the prompt into
+   **Settings > Personal Intelligence / Saved info** (or a chat), and ask the
+   user to handle any login or macOS permission prompt directly.

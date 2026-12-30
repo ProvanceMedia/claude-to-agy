@@ -14,6 +14,7 @@ import {
   sanitizeScanForJson,
 } from "./reporter.js";
 import { scanAllSources } from "./scanners/index.js";
+import { syncGeminiApp } from "./gemini-app.js";
 import { runInteractiveWizard } from "./wizard.js";
 import type {
   AgyLayout,
@@ -237,6 +238,49 @@ program
       copyDirRecursive(skillSrc, dest);
       process.stdout.write(`Installed Gemini CLI skill to ${dest}\n`);
     }
+  });
+
+program
+  .command("sync-gemini")
+  .description(
+    "Copy your migrated Claude memory to the clipboard and open Gemini app (or gemini.google.com/saved-info)",
+  )
+  .option("--plugin-name <name>", "AGY plugin directory name", "migrated-claude")
+  .option("--web", "Open gemini.google.com/saved-info in the browser even if Gemini.app is installed")
+  .option("--dry-run", "Print the formatted memory prompt without copying or opening Gemini")
+  .action((opts) => {
+    const res = syncGeminiApp({
+      pluginName: String(opts.pluginName ?? "migrated-claude"),
+      preferWeb: Boolean(opts.web),
+      dryRun: Boolean(opts.dryRun),
+    });
+
+    if (!res.found) {
+      process.stderr.write(
+        "No migrated Claude memory found. Run `claude-to-agy migrate --apply` first.\n",
+      );
+      process.exit(1);
+    }
+
+    if (opts.dryRun) {
+      process.stdout.write(`Source(s): ${res.sources.join(", ")}\n\n${res.prompt}\n`);
+      return;
+    }
+
+    process.stdout.write(`Saved prompt to: ${res.savedFilePath}\n`);
+    process.stdout.write(
+      res.copiedToClipboard
+        ? "Copied memory prompt to your clipboard.\n"
+        : "Could not copy automatically — open the saved file above and copy it.\n",
+    );
+    if (res.opened) {
+      process.stdout.write(
+        `Opened Gemini (${res.opened.mode}): ${res.opened.target}\n`,
+      );
+    }
+    process.stdout.write(
+      "Paste (Cmd+V / Ctrl+V) into Saved info / Personal Intelligence or a Gemini chat to save it.\n",
+    );
   });
 
 program

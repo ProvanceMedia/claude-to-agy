@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { afterEach, describe, expect, it } from "vitest";
 import { formatPlanReport } from "../src/reporter.js";
+import { syncGeminiApp } from "../src/gemini-app.js";
 import type { MigrationPlan } from "../src/types.js";
 import { runInteractiveWizard } from "../src/wizard.js";
 // @ts-expect-error — plain ESM module shared directly with the browser web converter
@@ -185,8 +186,8 @@ describe("interactive wizard", () => {
       captured += String(chunk);
     });
 
-    // target=1 (agy), workspace="", export=manifestPath, open links=Y, continue=Enter, skill=n, apply=y
-    input.write(`1\n\n${manifestPath}\ny\n\nn\ny\n`);
+    // target=1 (agy), workspace="", export=manifestPath, open links=Y, continue=Enter, skill=n, apply=y, sync-gemini=n
+    input.write(`1\n\n${manifestPath}\ny\n\nn\ny\nn\n`);
     input.end();
 
     const result = await runInteractiveWizard({
@@ -232,6 +233,55 @@ describe("interactive wizard", () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it("builds a clean prompt and opens Gemini app when installed (or web fallback)", () => {
+    const home = makeTempDir("c2a-sync-gem-");
+    const rulesDir = path.join(home, ".gemini", "config", "plugins", "migrated-claude", "rules");
+    fs.mkdirSync(rulesDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(rulesDir, "claude-ai-memory.md"),
+      "---\ntrigger: always_on\n---\n\nPrefers UK English and short sentences.\n",
+    );
+
+    const copied: string[] = [];
+    const opened: Array<{ appPath?: string; preferWeb?: boolean }> = [];
+
+    const appRes = syncGeminiApp({
+      homeDir: home,
+      platform: "darwin",
+      pluginName: "migrated-claude",
+      detectAppFn: () => ({ installed: true, appPath: "/Applications/Gemini.app" }),
+      copyFn: (text) => {
+        copied.push(text);
+        return true;
+      },
+      openFn: (opts) => {
+        opened.push(opts);
+        return { mode: opts.appPath && !opts.preferWeb ? "app" : "web", target: opts.appPath ?? "web" };
+      },
+    });
+
+    expect(appRes.found).toBe(true);
+    expect(appRes.copiedToClipboard).toBe(true);
+    expect(appRes.prompt).toContain("Prefers UK English and short sentences.");
+    expect(appRes.prompt).not.toContain("trigger: always_on");
+    expect(appRes.opened).toEqual({ mode: "app", target: "/Applications/Gemini.app" });
+    expect(fs.existsSync(appRes.savedFilePath!)).toBe(true);
+
+    const webRes = syncGeminiApp({
+      homeDir: home,
+      platform: "darwin",
+      pluginName: "migrated-claude",
+      preferWeb: true,
+      detectAppFn: () => ({ installed: true, appPath: "/Applications/Gemini.app" }),
+      copyFn: () => true,
+      openFn: (opts) => ({
+        mode: opts.appPath && !opts.preferWeb ? "app" : "web",
+        target: "https://gemini.google.com/saved-info",
+      }),
+    });
+    expect(webRes.opened?.mode).toBe("web");
   });
 });
 
