@@ -183,8 +183,12 @@ export async function runInteractiveWizard(
     }
 
     let exportPath: string | undefined;
+    write("");
+    write("Claude.ai web export (optional — migrates claude.ai memories, Projects & chats):");
+    write("  How to get it: claude.ai -> Settings -> Privacy -> Export Data");
+    write("  (Anthropic emails a .zip link — you can drag & drop the .zip into this terminal, or press Enter to skip)");
     const exportAns = await ask(
-      "Optional Claude.ai export .zip or folder (Enter to skip): ",
+      "Path to Claude.ai export .zip or folder (Enter to skip): ",
     );
     if (exportAns.trim()) {
       const resolved = path.resolve(expandHome(exportAns, deps.homeDir));
