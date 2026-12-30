@@ -28,7 +28,7 @@ Then run `/migrate-from-claude` inside Antigravity for guided migration plus AI-
 
 For **Claude.ai data exports** and **Claude Desktop** users, open the hosted converter at **<https://provancemedia.github.io/claude-to-agy/>** (or open `web/index.html` locally after running `npm run build:web`). Drop `data-export.zip` and/or `claude_desktop_config.json` to download a ready-to-install Antigravity plugin and Gemini CLI bundle — **100% locally in your browser**, with zero uploads.
 
-> **How to get your Claude.ai export:** Go to **claude.ai → Settings → Privacy → Export Data**. Anthropic emails you either a single `.zip` or a `manifest-*.json` with links to part `.zip` files (`memories-000.zip`, `projects-000.zip`, `conversations-000.zip`). Download the `.zip` files into one folder and pass that folder or manifest to `--export`.
+> **How to get your Claude.ai export:** Go to **claude.ai → Settings → Privacy → Export Data**. Anthropic emails you either a single `.zip` or a `manifest-*.json` with links to part `.zip` files (`memories-000.zip`, `projects-000.zip`, `conversations-000.zip`). If you pass a `manifest-*.json` to the interactive wizard, it offers to open the `memories` and `projects` download links in your browser and import them in the same run.
 
 Source repository: <https://github.com/ProvanceMedia/claude-to-agy>
 

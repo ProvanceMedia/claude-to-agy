@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline/promises";
@@ -12,7 +13,7 @@ import {
 import { scanAllSources } from "./scanners/index.js";
 import { AGY_RULE_MAX_BYTES } from "./translators/rules.js";
 import type { MigrateOptions, TargetKind } from "./types.js";
-import { copyDirRecursive, exists } from "./utils/fs.js";
+import { copyDirRecursive, exists, isDirectory, readJsonSafe } from "./utils/fs.js";
 import { getPlatformPaths } from "./utils/paths.js";
 
 export interface WizardDeps {
@@ -23,6 +24,89 @@ export interface WizardDeps {
   output?: NodeJS.WritableStream;
   isTTY?: boolean;
   bundledPluginDir?: string;
+  openUrl?: (url: string) => void;
+}
+
+interface MissingManifestDownload {
+  category: string;
+  filename: string;
+  url: string;
+}
+
+function defaultOpenUrl(url: string): void {
+  if (!url.startsWith("https://claude.ai/")) {
+    return;
+  }
+  if (process.platform === "darwin") {
+    spawnSync("open", [url], { stdio: "ignore" });
+  } else if (process.platform === "win32") {
+    spawnSync("cmd", ["/c", "start", "", url], { stdio: "ignore" });
+  } else {
+    spawnSync("xdg-open", [url], { stdio: "ignore" });
+  }
+}
+
+function findMissingManifestDownloads(exportPath: string): {
+  manifestDir?: string;
+  missing: MissingManifestDownload[];
+} {
+  let manifestPath: string | undefined;
+  if (isDirectory(exportPath)) {
+    try {
+      const entries = fs.readdirSync(exportPath).sort();
+      const hasZip = entries.some((name) => name.toLowerCase().endsWith(".zip"));
+      if (hasZip) {
+        return { manifestDir: exportPath, missing: [] };
+      }
+      const manifestName = entries.find(
+        (name) =>
+          name.toLowerCase().startsWith("manifest-") &&
+          name.toLowerCase().endsWith(".json"),
+      );
+      if (manifestName) {
+        manifestPath = path.join(exportPath, manifestName);
+      }
+    } catch {
+      return { missing: [] };
+    }
+  } else if (exportPath.toLowerCase().endsWith(".json")) {
+    manifestPath = exportPath;
+  }
+
+  if (!manifestPath) {
+    return { missing: [] };
+  }
+
+  const parsed = readJsonSafe<{
+    data_files?: Array<{ category?: string; filename?: string; export_url?: string }>;
+  }>(manifestPath);
+  if (!parsed || !Array.isArray(parsed.data_files)) {
+    return { missing: [] };
+  }
+
+  const manifestDir = path.dirname(manifestPath);
+  const missing: MissingManifestDownload[] = [];
+  for (const entry of parsed.data_files) {
+    if (!entry || (entry.category !== "memories" && entry.category !== "projects")) {
+      continue;
+    }
+    if (typeof entry.filename !== "string" || typeof entry.export_url !== "string") {
+      continue;
+    }
+    if (!entry.export_url.startsWith("https://claude.ai/")) {
+      continue;
+    }
+    const safeName = path.basename(entry.filename);
+    if (!exists(path.join(manifestDir, safeName))) {
+      missing.push({
+        category: entry.category,
+        filename: safeName,
+        url: entry.export_url,
+      });
+    }
+  }
+
+  return { manifestDir, missing };
 }
 
 export interface WizardResult {
@@ -194,6 +278,38 @@ export async function runInteractiveWizard(
       const resolved = path.resolve(expandHome(exportAns, deps.homeDir));
       if (fs.existsSync(resolved)) {
         exportPath = resolved;
+        const { manifestDir, missing } = findMissingManifestDownloads(resolved);
+        if (manifestDir && missing.length > 0) {
+          const names = missing.map((m) => m.filename).join(", ");
+          const openAns = await ask(
+            `Manifest is missing ${names}. Open their download links in your browser now? [Y/n]: `,
+          );
+          if (parseYesNo(openAns, true)) {
+            const openFn = deps.openUrl ?? defaultOpenUrl;
+            for (const item of missing) {
+              openFn(item.url);
+            }
+            write(
+              "Opened download links in your browser. Once they finish downloading into Downloads, press Enter to continue.",
+            );
+            await ask("Press Enter to continue: ");
+
+            const downloadsDir = path.join(paths.homeDir, "Downloads");
+            if (path.resolve(manifestDir) !== path.resolve(downloadsDir)) {
+              for (const item of missing) {
+                const dest = path.join(manifestDir, item.filename);
+                const src = path.join(downloadsDir, item.filename);
+                if (!exists(dest) && exists(src)) {
+                  try {
+                    fs.copyFileSync(src, dest);
+                  } catch {
+                    // Leave for scanner warning if copy fails
+                  }
+                }
+              }
+            }
+          }
+        }
       } else {
         write(`  (Skipping missing export path: ${resolved})`);
       }

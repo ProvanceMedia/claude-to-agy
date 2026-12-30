@@ -119,6 +119,120 @@ describe("interactive wizard", () => {
     expect(captured).toContain("Dry run only — no files were written.");
     expect(fs.existsSync(path.join(home, ".gemini"))).toBe(false);
   });
+
+  it("offers to open Claude.ai manifest download links and imports downloaded zips", async () => {
+    const home = makeTempDir("c2a-wiz-manifest-");
+    const exportDir = path.join(home, "export");
+    fs.mkdirSync(exportDir, { recursive: true });
+    const manifestPath = path.join(exportDir, "manifest-demo.json");
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        data_files: [
+          {
+            category: "memories",
+            filename: "memories-000.zip",
+            export_url: "https://claude.ai/export/demo/download/mem",
+          },
+          {
+            category: "projects",
+            filename: "projects-000.zip",
+            export_url: "https://claude.ai/export/demo/download/proj",
+          },
+          {
+            category: "memories",
+            filename: "unsafe.zip",
+            export_url: "https://evil.example.com/bad",
+          },
+        ],
+      }),
+    );
+
+    const openedUrls: string[] = [];
+    const mockOpenUrl = (url: string) => {
+      openedUrls.push(url);
+      if (url.endsWith("/mem")) {
+        fs.writeFileSync(
+          path.join(exportDir, "memories-000.zip"),
+          zipSync({
+            "memories/a.json": strToU8(
+              JSON.stringify({ conversations_memory: "Imported memory note." }),
+            ),
+          }),
+        );
+      } else if (url.endsWith("/proj")) {
+        fs.writeFileSync(
+          path.join(exportDir, "projects-000.zip"),
+          zipSync({
+            "projects/p1.json": strToU8(
+              JSON.stringify({
+                uuid: "p1",
+                name: "Demo Project",
+                description: "Demo desc",
+                prompt_template: "Be brief.",
+                docs: [],
+              }),
+            ),
+          }),
+        );
+      }
+    };
+
+    const input = new PassThrough();
+    const output = new PassThrough();
+    let captured = "";
+    output.on("data", (chunk) => {
+      captured += String(chunk);
+    });
+
+    // target=1 (agy), workspace="", export=manifestPath, open links=Y, continue=Enter, skill=n, apply=y
+    input.write(`1\n\n${manifestPath}\ny\n\nn\ny\n`);
+    input.end();
+
+    const result = await runInteractiveWizard({
+      homeDir: home,
+      platform: "linux",
+      cwd: home,
+      input,
+      output,
+      isTTY: true,
+      openUrl: mockOpenUrl,
+    });
+
+    expect(result.mode).toBe("applied");
+    expect(openedUrls).toEqual([
+      "https://claude.ai/export/demo/download/mem",
+      "https://claude.ai/export/demo/download/proj",
+    ]);
+    expect(captured).toContain("Opened download links in your browser.");
+    expect(
+      fs.existsSync(
+        path.join(
+          home,
+          ".gemini",
+          "config",
+          "plugins",
+          "migrated-claude",
+          "rules",
+          "claude-ai-memory.md",
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      fs.existsSync(
+        path.join(
+          home,
+          ".gemini",
+          "config",
+          "plugins",
+          "migrated-claude",
+          "skills",
+          "claude-project-demo-project",
+          "SKILL.md",
+        ),
+      ),
+    ).toBe(true);
+  });
 });
 
 describe("browser-local web converter", () => {
