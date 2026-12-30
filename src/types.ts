@@ -162,6 +162,12 @@ export interface ClaudeAiConversation {
   messages: ClaudeAiMessage[];
 }
 
+export interface ClaudeAiMemoryFile {
+  path: string;
+  content: string;
+  updatedAt?: string;
+}
+
 export interface DiscoveredClaudeAiExport {
   sourcePath: string;
   user?: {
@@ -170,6 +176,7 @@ export interface DiscoveredClaudeAiExport {
   };
   conversationsMemory?: string;
   projectMemories: Record<string, string>;
+  memoryFiles?: ClaudeAiMemoryFile[];
   projects: ClaudeAiProject[];
   conversations: ClaudeAiConversation[];
 }

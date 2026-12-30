@@ -171,8 +171,12 @@ function parseMemories(data) {
 }
 
 function parseProjects(data) {
-  if (!Array.isArray(data)) return [];
-  return data
+  const items = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? [data]
+      : [];
+  return items
     .filter((item) => item && typeof item === "object")
     .map((rec, idx) => ({
       uuid: typeof rec.uuid === "string" ? rec.uuid : `proj-${idx + 1}`,
@@ -222,8 +226,12 @@ function extractMessageText(msg) {
 }
 
 function parseConversations(data) {
-  if (!Array.isArray(data)) return [];
-  return data
+  const items = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? [data]
+      : [];
+  return items
     .filter((item) => item && typeof item === "object")
     .map((rec) => ({
       name:
@@ -357,8 +365,15 @@ export function convertExportInBrowser(input, fflateLib) {
         continue;
       }
       const base = safeRel.split("/").pop();
-      if (wanted.has(base) && !jsonMap[base]) {
-        jsonMap[base] = textDecoder.decode(bytes);
+      let bucket = wanted.has(base) ? base : null;
+      if (!bucket) {
+        if (/(?:^|\/)memories\/[^/]+\.json$/i.test(safeRel)) bucket = "memories.json";
+        else if (/(?:^|\/)projects\/[^/]+\.json$/i.test(safeRel)) bucket = "projects.json";
+        else if (/(?:^|\/)conversations\/[^/]+\.json$/i.test(safeRel)) bucket = "conversations.json";
+        else if (/(?:^|\/)users\/[^/]+\.json$/i.test(safeRel)) bucket = "users.json";
+      }
+      if (bucket && !jsonMap[bucket]) {
+        jsonMap[bucket] = textDecoder.decode(bytes);
       }
     }
 

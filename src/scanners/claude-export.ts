@@ -3,6 +3,7 @@ import path from "node:path";
 import { unzipSync } from "fflate";
 import type {
   ClaudeAiConversation,
+  ClaudeAiMemoryFile,
   ClaudeAiMessage,
   ClaudeAiProject,
   ClaudeAiProjectDoc,
@@ -45,8 +46,10 @@ function parseUsers(data: unknown): DiscoveredClaudeAiExport["user"] {
 function parseMemories(data: unknown): {
   conversationsMemory?: string;
   projectMemories: Record<string, string>;
+  memoryFiles: ClaudeAiMemoryFile[];
 } {
   const projectMemories: Record<string, string> = {};
+  const memoryFiles: ClaudeAiMemoryFile[] = [];
   let conversationsMemory: string | undefined;
 
   const items = Array.isArray(data) ? data : data ? [data] : [];
@@ -67,16 +70,34 @@ function parseMemories(data: unknown): {
         }
       }
     }
+    if (Array.isArray(rec.memory_files)) {
+      for (const mf of rec.memory_files) {
+        if (!mf || typeof mf !== "object") continue;
+        const m = mf as Record<string, unknown>;
+        const mfPath = typeof m.path === "string" ? m.path.trim() : "";
+        const content = typeof m.content === "string" ? m.content : "";
+        if (!mfPath || !content.trim()) continue;
+        memoryFiles.push({
+          path: mfPath,
+          content,
+          updatedAt: typeof m.updated_at === "string" ? m.updated_at : undefined,
+        });
+      }
+    }
   }
 
-  return { conversationsMemory, projectMemories };
+  return { conversationsMemory, projectMemories, memoryFiles };
 }
 
 function parseProjects(data: unknown): ClaudeAiProject[] {
-  if (!Array.isArray(data)) return [];
+  const items = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? [data]
+      : [];
   const projects: ClaudeAiProject[] = [];
 
-  for (const item of data) {
+  for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const rec = item as Record<string, unknown>;
     const uuid = typeof rec.uuid === "string" ? rec.uuid : "";
@@ -142,10 +163,14 @@ function extractMessageText(msg: Record<string, unknown>): string {
 }
 
 function parseConversations(data: unknown): ClaudeAiConversation[] {
-  if (!Array.isArray(data)) return [];
+  const items = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? [data]
+      : [];
   const conversations: ClaudeAiConversation[] = [];
 
-  for (const item of data) {
+  for (const item of items) {
     if (!item || typeof item !== "object") continue;
     const rec = item as Record<string, unknown>;
     const uuid = typeof rec.uuid === "string" ? rec.uuid : "";
@@ -205,6 +230,18 @@ function mergeJsonChunks(
   target.set(fileName, list);
 }
 
+function classifyExportJsonEntry(safeRel: string): string | null {
+  const base = path.posix.basename(safeRel);
+  if (TARGET_JSON_FILES.has(base)) {
+    return base;
+  }
+  if (/(?:^|\/)memories\/[^/]+\.json$/i.test(safeRel)) return "memories.json";
+  if (/(?:^|\/)projects\/[^/]+\.json$/i.test(safeRel)) return "projects.json";
+  if (/(?:^|\/)conversations\/[^/]+\.json$/i.test(safeRel)) return "conversations.json";
+  if (/(?:^|\/)users\/[^/]+\.json$/i.test(safeRel)) return "users.json";
+  return null;
+}
+
 function readZipIntoChunks(
   zipPath: string,
   chunks: Map<string, string[]>,
@@ -235,9 +272,9 @@ function readZipIntoChunks(
       });
       continue;
     }
-    const base = path.posix.basename(safeRel);
-    if (TARGET_JSON_FILES.has(base)) {
-      mergeJsonChunks(chunks, base, decoder.decode(bytes));
+    const bucket = classifyExportJsonEntry(safeRel);
+    if (bucket) {
+      mergeJsonChunks(chunks, bucket, decoder.decode(bytes));
     }
   }
   return true;
@@ -387,6 +424,7 @@ export function scanClaudeAiExport(exportPath: string): {
 
   let conversationsMemory: string | undefined;
   const projectMemories: Record<string, string> = {};
+  const memoryFiles: ClaudeAiMemoryFile[] = [];
   for (const raw of chunks.get("memories.json") ?? []) {
     const parsed = parseMemories(safeJsonParse(raw));
     if (parsed.conversationsMemory) {
@@ -395,6 +433,7 @@ export function scanClaudeAiExport(exportPath: string): {
         : parsed.conversationsMemory;
     }
     Object.assign(projectMemories, parsed.projectMemories);
+    memoryFiles.push(...parsed.memoryFiles);
   }
 
   const projects: ClaudeAiProject[] = [];
@@ -412,6 +451,7 @@ export function scanClaudeAiExport(exportPath: string): {
     user,
     conversationsMemory,
     projectMemories,
+    ...(memoryFiles.length > 0 ? { memoryFiles } : {}),
     projects,
     conversations,
   };

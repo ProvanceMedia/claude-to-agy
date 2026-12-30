@@ -292,6 +292,140 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
       }
     }
 
+    if (exp.memoryFiles && exp.memoryFiles.length > 0) {
+      const takenNames = new Set<string>();
+      const indexLines: string[] = [
+        "# Claude.ai Memory Files Index",
+        "",
+        `Imported ${exp.memoryFiles.length} structured memory file(s) from Claude.ai export.`,
+        "",
+      ];
+
+      for (const mf of exp.memoryFiles) {
+        const baseSlug = slugify(mf.path.replace(/\.[^.]+$/, "").replace(/\//g, "-"));
+        let fileName = `${baseSlug}.md`;
+        let suffix = 2;
+        while (takenNames.has(fileName)) {
+          fileName = `${baseSlug}-${suffix}.md`;
+          suffix += 1;
+        }
+        takenNames.add(fileName);
+
+        const header = [
+          `# ${mf.path}`,
+          "",
+          ...(mf.updatedAt ? [`- **Updated**: ${mf.updatedAt}`, ""] : []),
+          mf.content.trim(),
+          "",
+        ].join("\n");
+
+        indexLines.push(`- [${mf.path}](./${fileName})`);
+
+        if (input.targetAgy) {
+          actions.push({
+            kind: "create",
+            targetPath: path.join(
+              input.agyGlobalSkillsDir,
+              "claude-ai-memories",
+              "references",
+              fileName,
+            ),
+            targetProduct: "agy",
+            category: "export",
+            description: `Migrate Claude.ai memory file '${mf.path}'`,
+            content: header,
+          });
+        }
+        if (input.targetGemini) {
+          actions.push({
+            kind: "create",
+            targetPath: path.join(
+              input.geminiGlobalSkillsDir,
+              "claude-ai-memories",
+              "references",
+              fileName,
+            ),
+            targetProduct: "gemini-cli",
+            category: "export",
+            description: `Migrate Claude.ai memory file '${mf.path}' for Gemini CLI`,
+            content: header,
+          });
+        }
+      }
+
+      const indexContent = indexLines.join("\n") + "\n";
+      const skillMd = serializeFrontmatter(
+        {
+          name: "claude-ai-memories",
+          description:
+            "Structured memory files imported from Claude.ai web export. Activate when recalling user context, preferences, or notes saved in Claude.ai memory.",
+        },
+        [
+          "# Migrated Claude.ai Memory Files",
+          "",
+          `Contains ${exp.memoryFiles.length} structured memory note(s) imported from your Claude.ai export.`,
+          "",
+          "Browse the full list in [references/INDEX.md](./references/INDEX.md).",
+          "",
+        ].join("\n"),
+      );
+
+      if (input.targetAgy) {
+        actions.push({
+          kind: "create",
+          targetPath: path.join(
+            input.agyGlobalSkillsDir,
+            "claude-ai-memories",
+            "references",
+            "INDEX.md",
+          ),
+          targetProduct: "agy",
+          category: "export",
+          description: `Create claude-ai-memories index (${exp.memoryFiles.length} files)`,
+          content: indexContent,
+        });
+        actions.push({
+          kind: "create",
+          targetPath: path.join(
+            input.agyGlobalSkillsDir,
+            "claude-ai-memories",
+            "SKILL.md",
+          ),
+          targetProduct: "agy",
+          category: "export",
+          description: `Create claude-ai-memories skill (${exp.memoryFiles.length} files)`,
+          content: skillMd,
+        });
+      }
+      if (input.targetGemini) {
+        actions.push({
+          kind: "create",
+          targetPath: path.join(
+            input.geminiGlobalSkillsDir,
+            "claude-ai-memories",
+            "references",
+            "INDEX.md",
+          ),
+          targetProduct: "gemini-cli",
+          category: "export",
+          description: "Create claude-ai-memories index for Gemini CLI",
+          content: indexContent,
+        });
+        actions.push({
+          kind: "create",
+          targetPath: path.join(
+            input.geminiGlobalSkillsDir,
+            "claude-ai-memories",
+            "SKILL.md",
+          ),
+          targetProduct: "gemini-cli",
+          category: "export",
+          description: "Create claude-ai-memories skill for Gemini CLI",
+          content: skillMd,
+        });
+      }
+    }
+
     for (const proj of exp.projects) {
       const projSlug = `claude-project-${slugify(proj.name)}`;
       const projMemory = exp.projectMemories[proj.uuid];

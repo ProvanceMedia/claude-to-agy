@@ -317,4 +317,58 @@ describe("scanners", () => {
       ),
     ).toBe(true);
   });
+
+  it("parses 2026 per-UUID zip entries (memories/<uuid>.json with memory_files, projects/<uuid>.json)", () => {
+    const dir = makeTempDir("c2a-uuid-export-");
+    fs.writeFileSync(
+      path.join(dir, "memories-000.zip"),
+      zipSync({
+        "memories/acc-1.json": strToU8(
+          JSON.stringify({
+            conversations_memory: "Global summary.",
+            project_memories: { "proj-uuid-1": "Project specific memory." },
+            memory_files: [
+              { path: "work/style.md", content: "Use short sentences.", updated_at: "2026-12-30T10:00:00Z" },
+            ],
+            account_uuid: "acc-1",
+          }),
+        ),
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "projects-000.zip"),
+      zipSync({
+        "projects/proj-uuid-1.json": strToU8(
+          JSON.stringify({
+            uuid: "proj-uuid-1",
+            name: "First Project",
+            description: "Desc 1",
+            prompt_template: "Be precise.",
+            docs: [{ uuid: "d1", filename: "doc1.md", content: "Hello doc" }],
+          }),
+        ),
+        "projects/proj-uuid-2.json": strToU8(
+          JSON.stringify({
+            uuid: "proj-uuid-2",
+            name: "Second Project",
+            description: "Desc 2",
+            prompt_template: "Be brief.",
+            docs: [],
+          }),
+        ),
+      }),
+    );
+
+    const { claudeAiExport, warnings } = scanClaudeAiExport(dir);
+    expect(warnings).toHaveLength(0);
+    expect(claudeAiExport?.conversationsMemory).toBe("Global summary.");
+    expect(claudeAiExport?.projectMemories["proj-uuid-1"]).toBe("Project specific memory.");
+    expect(claudeAiExport?.memoryFiles).toHaveLength(1);
+    expect(claudeAiExport?.memoryFiles?.[0].path).toBe("work/style.md");
+    expect(claudeAiExport?.projects).toHaveLength(2);
+    expect(claudeAiExport?.projects.map((p) => p.name).sort()).toEqual([
+      "First Project",
+      "Second Project",
+    ]);
+  });
 });

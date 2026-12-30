@@ -409,4 +409,55 @@ describe("translators", () => {
     expect(skillMd!.content).toContain("references/INDEX.md");
     expect(indexMd!.content).toContain("entry-199");
   });
+
+  it("translates Claude.ai memoryFiles into claude-ai-memories skill with references/INDEX.md", () => {
+    const out = translateMemoriesAndExport({
+      autoMemories: [],
+      claudeAiExport: {
+        sourcePath: "/dl/export",
+        projectMemories: {},
+        memoryFiles: [
+          { path: "work/style.md", content: "Prefer short sentences.", updatedAt: "2026-12-30T10:00:00Z" },
+          { path: "personal/tools.md", content: "Uses MacBook Pro." },
+        ],
+        projects: [],
+        conversations: [],
+      },
+      targetAgy: true,
+      targetGemini: true,
+      agyGlobalRulesDir: "/agy/rules",
+      agyGlobalSkillsDir: "/agy/skills",
+      agyArchiveDir: "/agy/archive",
+      geminiGlobalDir: "/g",
+      geminiGlobalMdPath: "/g/GEMINI.md",
+      geminiGlobalSkillsDir: "/g/skills",
+    });
+
+    const agySkill = out.actions.find(
+      (a) =>
+        a.targetProduct === "agy" &&
+        a.targetPath.endsWith(path.join("claude-ai-memories", "SKILL.md")),
+    );
+    const agyIndex = out.actions.find(
+      (a) =>
+        a.targetProduct === "agy" &&
+        a.targetPath.endsWith(path.join("claude-ai-memories", "references", "INDEX.md")),
+    );
+    const agyRef = out.actions.find(
+      (a) =>
+        a.targetProduct === "agy" &&
+        a.targetPath.endsWith(path.join("claude-ai-memories", "references", "work-style.md")),
+    );
+    const gemSkill = out.actions.find(
+      (a) =>
+        a.targetProduct === "gemini-cli" &&
+        a.targetPath.endsWith(path.join("claude-ai-memories", "SKILL.md")),
+    );
+
+    expect(agySkill).toBeDefined();
+    expect(Buffer.byteLength(agySkill!.content!, "utf8")).toBeLessThan(24_000);
+    expect(agyIndex?.content).toContain("work/style.md");
+    expect(agyRef?.content).toContain("Prefer short sentences.");
+    expect(gemSkill).toBeDefined();
+  });
 });
