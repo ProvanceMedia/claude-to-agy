@@ -1,3 +1,4 @@
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { translateAgents } from "../src/translators/agents.js";
 import { translateMcpServers } from "../src/translators/mcp.js";
@@ -80,7 +81,9 @@ describe("translators", () => {
       workspaceDir: "/ws",
     });
 
-    expect(out.actions[0].targetPath).toBe("/ws/.agents/rules/frontend-react.md");
+    expect(out.actions[0].targetPath).toBe(
+      path.join(path.resolve("/ws"), ".agents", "rules", "frontend-react.md"),
+    );
     expect(out.actions[0].content).toContain("trigger: glob");
     expect(out.actions[0].content).toContain('globs: "*.tsx, *.jsx"');
   });
@@ -111,9 +114,9 @@ describe("translators", () => {
 
     const agySkill = out.actions.find((a) => a.targetProduct === "agy");
     const geminiToml = out.actions.find((a) => a.targetProduct === "gemini-cli");
-    expect(agySkill?.targetPath).toBe("/agy/skills/git-commit/SKILL.md");
+    expect(agySkill?.targetPath).toBe(path.join("/agy/skills", "git-commit", "SKILL.md"));
     expect(agySkill?.content).toContain("<user-provided arguments>");
-    expect(geminiToml?.targetPath).toBe("/g/commands/git/commit.toml");
+    expect(geminiToml?.targetPath).toBe(path.join("/g/commands", "git", "commit.toml"));
   });
 
   it("maps agent tools, omits unknown tools, and prefixes colliding built-in agent names", () => {
@@ -135,7 +138,7 @@ describe("translators", () => {
       agyGlobalAgentsDir: "/agy/agents",
     });
 
-    expect(out.actions[0].targetPath).toBe("/agy/agents/claude-research.md");
+    expect(out.actions[0].targetPath).toBe(path.join("/agy/agents", "claude-research.md"));
     const content = out.actions[0].content ?? "";
     expect(content).toContain("name: claude-research");
     expect(content).toContain("subagent: true");

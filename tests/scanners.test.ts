@@ -32,13 +32,13 @@ describe("path utilities", () => {
       "/Users/alice/dev/control": ["other"],
       "/Users/alice/dev/.agents": [],
     };
-    const listDir = (dir: string) => tree[dir] ?? null;
+    const listDir = (dir: string) => tree[dir.replace(/\\/g, "/")] ?? null;
 
     expect(
-      decodeClaudeProjectPath("-Users-alice-dev-control-system", listDir),
+      decodeClaudeProjectPath("-Users-alice-dev-control-system", listDir)?.replace(/\\/g, "/"),
     ).toBe("/Users/alice/dev/control-system");
     expect(
-      decodeClaudeProjectPath("-Users-alice-dev--agents", listDir),
+      decodeClaudeProjectPath("-Users-alice-dev--agents", listDir)?.replace(/\\/g, "/"),
     ).toBe("/Users/alice/dev/.agents");
   });
 

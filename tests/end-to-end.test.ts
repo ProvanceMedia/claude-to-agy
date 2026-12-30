@@ -154,8 +154,10 @@ describe("end-to-end migration, idempotency, rollback, and install-skill", () =>
     expect(fs.existsSync(path.join(pluginDir, "agents", "auditor.md"))).toBe(true);
 
     // Verify sensitive file mode 0600 on POSIX
-    const mcpMode = fs.statSync(path.join(pluginDir, "mcp_config.json")).mode & 0o777;
-    expect(mcpMode).toBe(0o600);
+    if (process.platform !== "win32") {
+      const mcpMode = fs.statSync(path.join(pluginDir, "mcp_config.json")).mode & 0o777;
+      expect(mcpMode).toBe(0o600);
+    }
 
     // Verify workspace AGY files
     expect(fs.existsSync(path.join(ws, "AGENTS.md"))).toBe(true);
@@ -194,7 +196,7 @@ describe("end-to-end migration, idempotency, rollback, and install-skill", () =>
     const home = makeTempDir("c2a-install-");
     const cliPath = path.resolve("dist/cli.js");
     const res = spawnSync("node", [cliPath, "install-skill", "--target", "both"], {
-      env: { ...process.env, HOME: home },
+      env: { ...process.env, HOME: home, USERPROFILE: home },
       encoding: "utf8",
     });
 

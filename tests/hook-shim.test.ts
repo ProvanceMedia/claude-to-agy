@@ -24,10 +24,13 @@ afterEach(() => {
 describe("claude-hook-shim", () => {
   it("converts PreToolUse exit code 2 to AGY deny decision", () => {
     const { dir, shimPath } = setupShim();
-    const hookScript = path.join(dir, "block.sh");
-    fs.writeFileSync(hookScript, "#!/bin/sh\necho 'Blocked dangerous rm' >&2\nexit 2\n", { mode: 0o755 });
+    const hookScript = path.join(dir, "block.mjs");
+    fs.writeFileSync(
+      hookScript,
+      `process.stderr.write("Blocked dangerous rm\\n");\nprocess.exit(2);\n`,
+    );
 
-    const res = spawnSync("node", [shimPath, "--", hookScript], {
+    const res = spawnSync("node", [shimPath, "--", "node", hookScript], {
       input: JSON.stringify({
         hookEventName: "PreToolUse",
         conversationId: "conv-1",
