@@ -144,6 +144,7 @@ export interface ClaudeAiProject {
   name: string;
   description: string;
   promptTemplate: string;
+  isStarterProject?: boolean;
   docs: ClaudeAiProjectDoc[];
 }
 

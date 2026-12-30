@@ -398,10 +398,10 @@ describe("translators", () => {
     });
 
     const skillMd = out.actions.find((a) =>
-      a.targetPath.endsWith(path.join("claude-project-memories", "SKILL.md")),
+      a.targetPath.endsWith(path.join("project-memories", "SKILL.md")),
     );
     const indexMd = out.actions.find((a) =>
-      a.targetPath.endsWith(path.join("claude-project-memories", "references", "INDEX.md")),
+      a.targetPath.endsWith(path.join("project-memories", "references", "INDEX.md")),
     );
     expect(skillMd).toBeDefined();
     expect(indexMd).toBeDefined();
@@ -410,7 +410,7 @@ describe("translators", () => {
     expect(indexMd!.content).toContain("entry-199");
   });
 
-  it("translates Claude.ai memoryFiles into claude-ai-memories skill with references/INDEX.md", () => {
+  it("translates Claude.ai memoryFiles into ai-memories skill and skips starter projects", () => {
     const out = translateMemoriesAndExport({
       autoMemories: [],
       claudeAiExport: {
@@ -420,7 +420,24 @@ describe("translators", () => {
           { path: "work/style.md", content: "Prefer short sentences.", updatedAt: "2026-12-30T10:00:00Z" },
           { path: "personal/tools.md", content: "Uses MacBook Pro." },
         ],
-        projects: [],
+        projects: [
+          {
+            uuid: "starter",
+            name: "How to use Claude",
+            description: "Built-in starter",
+            promptTemplate: "Welcome",
+            isStarterProject: true,
+            docs: [],
+          },
+          {
+            uuid: "real",
+            name: "BBQ Pitmaster",
+            description: "Smoking recipes",
+            promptTemplate: "Low and slow.",
+            isStarterProject: false,
+            docs: [],
+          },
+        ],
         conversations: [],
       },
       targetAgy: true,
@@ -436,22 +453,30 @@ describe("translators", () => {
     const agySkill = out.actions.find(
       (a) =>
         a.targetProduct === "agy" &&
-        a.targetPath.endsWith(path.join("claude-ai-memories", "SKILL.md")),
+        a.targetPath.endsWith(path.join("ai-memories", "SKILL.md")),
     );
     const agyIndex = out.actions.find(
       (a) =>
         a.targetProduct === "agy" &&
-        a.targetPath.endsWith(path.join("claude-ai-memories", "references", "INDEX.md")),
+        a.targetPath.endsWith(path.join("ai-memories", "references", "INDEX.md")),
     );
     const agyRef = out.actions.find(
       (a) =>
         a.targetProduct === "agy" &&
-        a.targetPath.endsWith(path.join("claude-ai-memories", "references", "work-style.md")),
+        a.targetPath.endsWith(path.join("ai-memories", "references", "work-style.md")),
     );
     const gemSkill = out.actions.find(
       (a) =>
         a.targetProduct === "gemini-cli" &&
-        a.targetPath.endsWith(path.join("claude-ai-memories", "SKILL.md")),
+        a.targetPath.endsWith(path.join("ai-memories", "SKILL.md")),
+    );
+    const bbqSkill = out.actions.find(
+      (a) =>
+        a.targetProduct === "agy" &&
+        a.targetPath.endsWith(path.join("bbq-pitmaster", "SKILL.md")),
+    );
+    const starterSkill = out.actions.find((a) =>
+      a.targetPath.includes("how-to-use-claude"),
     );
 
     expect(agySkill).toBeDefined();
@@ -459,5 +484,10 @@ describe("translators", () => {
     expect(agyIndex?.content).toContain("work/style.md");
     expect(agyRef?.content).toContain("Prefer short sentences.");
     expect(gemSkill).toBeDefined();
+    expect(bbqSkill).toBeDefined();
+    expect(starterSkill).toBeUndefined();
+    expect(
+      out.warnings.some((w) => w.message.includes("starter tutorial project")),
+    ).toBe(true);
   });
 });

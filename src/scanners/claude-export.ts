@@ -109,6 +109,7 @@ function parseProjects(data: unknown): ClaudeAiProject[] {
       typeof rec.description === "string" ? rec.description.trim() : "";
     const promptTemplate =
       typeof rec.prompt_template === "string" ? rec.prompt_template.trim() : "";
+    const isStarterProject = Boolean(rec.is_starter_project);
 
     const docs: ClaudeAiProjectDoc[] = [];
     if (Array.isArray(rec.docs)) {
@@ -135,7 +136,7 @@ function parseProjects(data: unknown): ClaudeAiProject[] {
       }
     }
 
-    projects.push({ uuid, name, description, promptTemplate, docs });
+    projects.push({ uuid, name, description, promptTemplate, isStarterProject, docs });
   }
 
   return projects;

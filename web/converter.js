@@ -187,6 +187,7 @@ function parseProjects(data) {
       description: typeof rec.description === "string" ? rec.description.trim() : "",
       promptTemplate:
         typeof rec.prompt_template === "string" ? rec.prompt_template.trim() : "",
+      isStarterProject: Boolean(rec.is_starter_project),
       docs: Array.isArray(rec.docs)
         ? rec.docs
             .filter((d) => d && typeof d === "object")
@@ -545,8 +546,20 @@ export function convertExportInBrowser(input, fflateLib) {
 
   // Projects -> skills
   let totalDocs = 0;
+  const usedProjectSlugs = new Set();
   for (const proj of projects) {
-    const projSlug = `claude-project-${slugify(proj.name)}`;
+    if (proj.isStarterProject) {
+      warnings.push(`Skipped Claude.ai starter tutorial project '${proj.name}'.`);
+      continue;
+    }
+    const baseSlug = slugify(proj.name);
+    let projSlug = baseSlug;
+    let n = 2;
+    while (usedProjectSlugs.has(projSlug)) {
+      projSlug = `${baseSlug}-${n}`;
+      n += 1;
+    }
+    usedProjectSlugs.add(projSlug);
     const projMem = projectMemories[proj.uuid];
     const parts = [`# ${proj.name}`];
     if (proj.description) parts.push(proj.description);

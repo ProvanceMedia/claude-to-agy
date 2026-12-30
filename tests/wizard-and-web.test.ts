@@ -227,7 +227,7 @@ describe("interactive wizard", () => {
           "plugins",
           "migrated-claude",
           "skills",
-          "claude-project-demo-project",
+          "demo-project",
           "SKILL.md",
         ),
       ),
@@ -310,8 +310,8 @@ describe("browser-local web converter", () => {
     expect(pluginManifest.name).toBe("my-claude");
     expect(pluginManifest.version).toBe("0.1.0");
     expect(outFiles["my-claude/rules/claude-ai-memory.md"]).toBeDefined();
-    expect(outFiles["my-claude/skills/claude-project-docs-bot/SKILL.md"]).toBeDefined();
-    expect(outFiles["my-claude/skills/claude-project-docs-bot/references/style.md"]).toBeDefined();
+    expect(outFiles["my-claude/skills/docs-bot/SKILL.md"]).toBeDefined();
+    expect(outFiles["my-claude/skills/docs-bot/references/style.md"]).toBeDefined();
     expect(outFiles["claude-archive/INDEX.md"]).toBeDefined();
     expect(outFiles["INSTALL.md"]).toBeDefined();
     expect(outFiles["gemini/claude-ai-memory.md"]).toBeDefined();

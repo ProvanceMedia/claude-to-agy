@@ -134,6 +134,10 @@ export function buildMigrationPlan(
     (include("memory") && scan.autoMemories.length > 0) ||
     (include("export") && scan.claudeAiExport)
   ) {
+    const existingSkillSlugs = new Set<string>([
+      ...scan.skills.map((s) => slugify(s.name)),
+      ...scan.commands.map((c) => slugify(c.relativeName.replace(/\//g, "-"))),
+    ]);
     const out = translateMemoriesAndExport({
       autoMemories: include("memory") ? scan.autoMemories : [],
       claudeAiExport: include("export") ? scan.claudeAiExport : undefined,
@@ -147,9 +151,24 @@ export function buildMigrationPlan(
       geminiGlobalSkillsDir: paths.geminiSkillsDir,
       workspaceDir: options.workspaceDir,
       migrateAllProjectMemories: options.migrateAllProjectMemories,
+      existingSkillSlugs,
     });
     actions.push(...out.actions);
     warnings.push(...out.warnings);
+  }
+
+  if (
+    options.target === "both" &&
+    usePluginLayout &&
+    actions.some((a) => a.targetProduct === "gemini-cli" && a.category === "skills")
+  ) {
+    warnings.push({
+      severity: "info",
+      category: "skills",
+      message:
+        "Antigravity CLI also scans ~/.gemini/skills/, so --target both loads migrated skills from both the plugin and ~/.gemini/skills/ in agy.",
+      suggestion: "Use --target agy if you only use Antigravity and want each skill listed once.",
+    });
   }
 
   // If using AGY plugin layout and at least one global plugin file is planned, emit plugin.json

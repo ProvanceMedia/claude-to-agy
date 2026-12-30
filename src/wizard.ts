@@ -137,9 +137,9 @@ function parseYesNo(answer: string, defaultValue: boolean): boolean {
 
 function parseTarget(answer: string): TargetKind {
   const clean = answer.trim().toLowerCase();
-  if (clean === "1" || clean === "agy" || clean === "antigravity") return "agy";
   if (clean === "2" || clean === "gemini" || clean === "gemini-cli") return "gemini-cli";
-  return "both";
+  if (clean === "3" || clean === "both") return "both";
+  return "agy";
 }
 
 function expandHome(rawPath: string, homeDir?: string): string {
@@ -240,7 +240,7 @@ export async function runInteractiveWizard(
 
   try {
     const targetAns = await ask(
-      "Target? 1) Antigravity (AGY)  2) Gemini CLI  3) Both [default: 3]: ",
+      "Target? 1) Antigravity (AGY)  2) Gemini CLI  3) Both [default: 1]: ",
     );
     const target = parseTarget(targetAns);
 

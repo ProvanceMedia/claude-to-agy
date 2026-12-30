@@ -149,8 +149,8 @@ describe("end-to-end migration, idempotency, rollback, and install-skill", () =>
     expect(fs.existsSync(path.join(pluginDir, "rules", "claude-ai-memory.md"))).toBe(true);
     expect(fs.existsSync(path.join(pluginDir, "skills", "lint-check", "SKILL.md"))).toBe(true);
     expect(fs.existsSync(path.join(pluginDir, "skills", "review", "SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(pluginDir, "skills", "claude-project-api-docs", "SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(pluginDir, "skills", "claude-project-api-docs", "references", "guide.md"))).toBe(true);
+    expect(fs.existsSync(path.join(pluginDir, "skills", "api-docs", "SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(pluginDir, "skills", "api-docs", "references", "guide.md"))).toBe(true);
     expect(fs.existsSync(path.join(pluginDir, "agents", "auditor.md"))).toBe(true);
 
     // Verify sensitive file mode 0600 on POSIX

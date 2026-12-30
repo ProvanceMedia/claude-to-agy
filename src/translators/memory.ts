@@ -22,6 +22,7 @@ export interface TranslateMemoryInput {
   geminiGlobalSkillsDir: string;
   workspaceDir?: string;
   migrateAllProjectMemories?: boolean;
+  existingSkillSlugs?: Set<string>;
 }
 
 export function translateMemoriesAndExport(input: TranslateMemoryInput): {
@@ -113,12 +114,12 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
           kind: "create",
           targetPath: path.join(
             input.agyGlobalSkillsDir,
-            "claude-project-memories",
+            "project-memories",
             relPath,
           ),
           targetProduct: "agy",
           category: "memory",
-          description: `Archive project memory '${entry.name}' in claude-project-memories skill`,
+          description: `Archive project memory '${entry.name}' in project-memories skill`,
           content: `# ${entry.name}\n\n- **Project**: \`${mem.resolvedProjectPath ?? mem.encodedDir}\`\n- **Type**: \`${entry.type}\`\n\n${entry.body}\n`,
         });
         bundledProjectRefs.push({
@@ -183,13 +184,13 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
       kind: "create",
       targetPath: path.join(
         input.agyGlobalSkillsDir,
-        "claude-project-memories",
+        "project-memories",
         "references",
         "INDEX.md",
       ),
       targetProduct: "agy",
       category: "memory",
-      description: `Create claude-project-memories full index (${bundledProjectRefs.length} entries)`,
+      description: `Create project-memories full index (${bundledProjectRefs.length} entries)`,
       content: `# Migrated Claude Code Project Memories Index\n\n${projectSections.join("\n\n")}\n`,
     });
 
@@ -210,15 +211,15 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
       kind: "create",
       targetPath: path.join(
         input.agyGlobalSkillsDir,
-        "claude-project-memories",
+        "project-memories",
         "SKILL.md",
       ),
       targetProduct: "agy",
       category: "memory",
-      description: `Create claude-project-memories skill (${byProject.size} projects, ${bundledProjectRefs.length} entries)`,
+      description: `Create project-memories skill (${byProject.size} projects, ${bundledProjectRefs.length} entries)`,
       content: serializeFrontmatter(
         {
-          name: "claude-project-memories",
+          name: "project-memories",
           description:
             "Reference archive of migrated Claude Code project and technical auto-memories. Activate when recalling historical project context or conventions.",
         },
@@ -326,7 +327,7 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
             kind: "create",
             targetPath: path.join(
               input.agyGlobalSkillsDir,
-              "claude-ai-memories",
+              "ai-memories",
               "references",
               fileName,
             ),
@@ -341,7 +342,7 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
             kind: "create",
             targetPath: path.join(
               input.geminiGlobalSkillsDir,
-              "claude-ai-memories",
+              "ai-memories",
               "references",
               fileName,
             ),
@@ -356,7 +357,7 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
       const indexContent = indexLines.join("\n") + "\n";
       const skillMd = serializeFrontmatter(
         {
-          name: "claude-ai-memories",
+          name: "ai-memories",
           description:
             "Structured memory files imported from Claude.ai web export. Activate when recalling user context, preferences, or notes saved in Claude.ai memory.",
         },
@@ -375,25 +376,25 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
           kind: "create",
           targetPath: path.join(
             input.agyGlobalSkillsDir,
-            "claude-ai-memories",
+            "ai-memories",
             "references",
             "INDEX.md",
           ),
           targetProduct: "agy",
           category: "export",
-          description: `Create claude-ai-memories index (${exp.memoryFiles.length} files)`,
+          description: `Create ai-memories index (${exp.memoryFiles.length} files)`,
           content: indexContent,
         });
         actions.push({
           kind: "create",
           targetPath: path.join(
             input.agyGlobalSkillsDir,
-            "claude-ai-memories",
+            "ai-memories",
             "SKILL.md",
           ),
           targetProduct: "agy",
           category: "export",
-          description: `Create claude-ai-memories skill (${exp.memoryFiles.length} files)`,
+          description: `Create ai-memories skill (${exp.memoryFiles.length} files)`,
           content: skillMd,
         });
       }
@@ -402,32 +403,55 @@ export function translateMemoriesAndExport(input: TranslateMemoryInput): {
           kind: "create",
           targetPath: path.join(
             input.geminiGlobalSkillsDir,
-            "claude-ai-memories",
+            "ai-memories",
             "references",
             "INDEX.md",
           ),
           targetProduct: "gemini-cli",
           category: "export",
-          description: "Create claude-ai-memories index for Gemini CLI",
+          description: "Create ai-memories index for Gemini CLI",
           content: indexContent,
         });
         actions.push({
           kind: "create",
           targetPath: path.join(
             input.geminiGlobalSkillsDir,
-            "claude-ai-memories",
+            "ai-memories",
             "SKILL.md",
           ),
           targetProduct: "gemini-cli",
           category: "export",
-          description: "Create claude-ai-memories skill for Gemini CLI",
+          description: "Create ai-memories skill for Gemini CLI",
           content: skillMd,
         });
       }
     }
 
+    const usedSlugs = new Set<string>(input.existingSkillSlugs ?? []);
+    usedSlugs.add("project-memories");
+    usedSlugs.add("ai-memories");
+
     for (const proj of exp.projects) {
-      const projSlug = `claude-project-${slugify(proj.name)}`;
+      if (proj.isStarterProject) {
+        warnings.push({
+          severity: "info",
+          category: "export",
+          message: `Skipped Claude.ai starter tutorial project '${proj.name}'.`,
+        });
+        continue;
+      }
+
+      const baseSlug = slugify(proj.name);
+      let projSlug = baseSlug;
+      if (usedSlugs.has(projSlug)) {
+        projSlug = `${baseSlug}-project`;
+      }
+      let n = 2;
+      while (usedSlugs.has(projSlug)) {
+        projSlug = `${baseSlug}-project-${n}`;
+        n += 1;
+      }
+      usedSlugs.add(projSlug);
       const projMemory = exp.projectMemories[proj.uuid];
       const parts: string[] = [`# ${proj.name}`];
       if (proj.description) parts.push(proj.description);
