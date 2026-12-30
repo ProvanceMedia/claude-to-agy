@@ -231,4 +231,90 @@ describe("scanners", () => {
       ),
     ).toBe(true);
   });
+
+  it("scans a folder of multi-part Claude.ai export zips and merges them", () => {
+    const dir = makeTempDir("c2a-multizip-");
+    fs.writeFileSync(
+      path.join(dir, "memories-000.zip"),
+      zipSync({
+        "memories.json": strToU8(
+          JSON.stringify({
+            conversations_memory: "Prefers short sentences.",
+            project_memories: { p1: "Uses TypeScript." },
+          }),
+        ),
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "projects-000.zip"),
+      zipSync({
+        "projects.json": strToU8(
+          JSON.stringify([
+            { uuid: "p1", name: "App", description: "My app", prompt_template: "Be concise.", docs: [] },
+          ]),
+        ),
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "conversations-000.zip"),
+      zipSync({
+        "conversations.json": strToU8(
+          JSON.stringify([
+            { uuid: "c1", name: "Plan", created_at: "2026-12-30T10:00:00Z", chat_messages: [] },
+          ]),
+        ),
+      }),
+    );
+
+    const { claudeAiExport, warnings } = scanClaudeAiExport(dir);
+    expect(warnings).toHaveLength(0);
+    expect(claudeAiExport?.conversationsMemory).toBe("Prefers short sentences.");
+    expect(claudeAiExport?.projectMemories.p1).toBe("Uses TypeScript.");
+    expect(claudeAiExport?.projects).toHaveLength(1);
+    expect(claudeAiExport?.conversations).toHaveLength(1);
+  });
+
+  it("scans manifest-*.json and warns clearly when memories/projects zips are missing", () => {
+    const dir = makeTempDir("c2a-manifest-");
+    const manifestPath = path.join(dir, "manifest-test.json");
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        data_files: [
+          { category: "memories", filename: "memories-000.zip" },
+          { category: "projects", filename: "projects-000.zip" },
+          { category: "conversations", filename: "conversations-000.zip" },
+        ],
+      }),
+    );
+
+    // Missing zips -> action-required warning
+    const missing = scanClaudeAiExport(manifestPath);
+    expect(
+      missing.warnings.some(
+        (w) =>
+          w.severity === "action-required" &&
+          w.message.includes("memories-000.zip") &&
+          w.message.includes("projects-000.zip"),
+      ),
+    ).toBe(true);
+
+    // Present memories zip -> loads it and warns only about missing projects zip
+    fs.writeFileSync(
+      path.join(dir, "memories-000.zip"),
+      zipSync({
+        "memories.json": strToU8(JSON.stringify({ conversations_memory: "Saved memory." })),
+      }),
+    );
+    const partial = scanClaudeAiExport(manifestPath);
+    expect(partial.claudeAiExport?.conversationsMemory).toBe("Saved memory.");
+    expect(
+      partial.warnings.some(
+        (w) =>
+          w.severity === "action-required" &&
+          w.message.includes("projects-000.zip") &&
+          !w.message.includes("memories-000.zip"),
+      ),
+    ).toBe(true);
+  });
 });

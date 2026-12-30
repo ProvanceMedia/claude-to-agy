@@ -186,9 +186,9 @@ export async function runInteractiveWizard(
     write("");
     write("Claude.ai web export (optional — migrates claude.ai memories, Projects & chats):");
     write("  How to get it: claude.ai -> Settings -> Privacy -> Export Data");
-    write("  (Anthropic emails a .zip link — you can drag & drop the .zip into this terminal, or press Enter to skip)");
+    write("  (Anthropic emails a .zip link or manifest-*.json with part zips — drag & drop the .zip, folder, or manifest here, or press Enter to skip)");
     const exportAns = await ask(
-      "Path to Claude.ai export .zip or folder (Enter to skip): ",
+      "Path to Claude.ai export .zip, folder, or manifest-*.json (Enter to skip): ",
     );
     if (exportAns.trim()) {
       const resolved = path.resolve(expandHome(exportAns, deps.homeDir));

@@ -28,7 +28,7 @@ Then run `/migrate-from-claude` inside Antigravity for guided migration plus AI-
 
 For **Claude.ai data exports** and **Claude Desktop** users, open the hosted converter at **<https://provancemedia.github.io/claude-to-agy/>** (or open `web/index.html` locally after running `npm run build:web`). Drop `data-export.zip` and/or `claude_desktop_config.json` to download a ready-to-install Antigravity plugin and Gemini CLI bundle — **100% locally in your browser**, with zero uploads.
 
-> **How to get your Claude.ai export `.zip`:** Go to **claude.ai → Settings → Privacy → Export Data**. Anthropic will email you a download link for the `.zip` archive (contains your memories, Projects, docs, and chat history).
+> **How to get your Claude.ai export:** Go to **claude.ai → Settings → Privacy → Export Data**. Anthropic emails you either a single `.zip` or a `manifest-*.json` with links to part `.zip` files (`memories-000.zip`, `projects-000.zip`, `conversations-000.zip`). Download the `.zip` files into one folder and pass that folder or manifest to `--export`.
 
 Source repository: <https://github.com/ProvanceMedia/claude-to-agy>
 
@@ -78,7 +78,7 @@ npx github:ProvanceMedia/claude-to-agy rollback <run-id>
 - `--layout plugin|native` (default: `plugin`, writes to `~/.gemini/config/plugins/<plugin-name>/`)
 - `--plugin-name <name>` (default: `migrated-claude`)
 - `--workspace <dir>` — include project `CLAUDE.md`, `.claude/`, and `.mcp.json`
-- `--export <zip-or-dir>` — include a Claude.ai data export (from **claude.ai → Settings → Privacy → Export Data**)
+- `--export <zip-or-dir-or-manifest>` — include a Claude.ai data export (single `.zip`, folder of part `.zip` files, or `manifest-*.json` from **claude.ai → Settings → Privacy → Export Data**)
 - `--wrap-sse` — bridge legacy SSE MCP servers using `npx -y mcp-remote <url>`
 - `--use-env-vars` — replace literal MCP secret values with `${VAR_NAME}` placeholders
 - `--split-large-rules` — split instruction/rule files over AGY's 24 KB limit on `## ` headings

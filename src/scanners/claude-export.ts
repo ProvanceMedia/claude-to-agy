@@ -179,6 +179,123 @@ function parseConversations(data: unknown): ClaudeAiConversation[] {
   return conversations;
 }
 
+const TARGET_JSON_FILES = new Set([
+  "users.json",
+  "memories.json",
+  "projects.json",
+  "conversations.json",
+]);
+
+interface ManifestDataFile {
+  category?: string;
+  filename?: string;
+}
+
+interface ManifestFile {
+  data_files?: ManifestDataFile[];
+}
+
+function mergeJsonChunks(
+  target: Map<string, string[]>,
+  fileName: string,
+  raw: string,
+): void {
+  const list = target.get(fileName) ?? [];
+  list.push(raw);
+  target.set(fileName, list);
+}
+
+function readZipIntoChunks(
+  zipPath: string,
+  chunks: Map<string, string[]>,
+  warnings: MigrationWarning[],
+): boolean {
+  let entries: Record<string, Uint8Array>;
+  try {
+    const buf = fs.readFileSync(zipPath);
+    entries = unzipSync(new Uint8Array(buf));
+  } catch (err) {
+    warnings.push({
+      severity: "action-required",
+      category: "export",
+      sourcePath: zipPath,
+      message: `Failed to unzip Claude.ai export: ${err instanceof Error ? err.message : String(err)}`,
+    });
+    return false;
+  }
+
+  for (const [entryName, bytes] of Object.entries(entries)) {
+    const safeRel = sanitizeZipEntryPath(entryName);
+    if (!safeRel) {
+      warnings.push({
+        severity: "warn",
+        category: "export",
+        sourcePath: zipPath,
+        message: `Skipped unsafe zip entry path: ${entryName}`,
+      });
+      continue;
+    }
+    const base = path.posix.basename(safeRel);
+    if (TARGET_JSON_FILES.has(base)) {
+      mergeJsonChunks(chunks, base, decoder.decode(bytes));
+    }
+  }
+  return true;
+}
+
+function inspectManifestFile(
+  manifestPath: string,
+  chunks: Map<string, string[]>,
+  warnings: MigrationWarning[],
+): void {
+  let parsed: ManifestFile | null = null;
+  try {
+    parsed = safeJsonParse(fs.readFileSync(manifestPath, "utf8")) as ManifestFile | null;
+  } catch {
+    warnings.push({
+      severity: "action-required",
+      category: "export",
+      sourcePath: manifestPath,
+      message: `Could not read Claude.ai manifest file: ${manifestPath}`,
+    });
+    return;
+  }
+
+  if (!parsed || !Array.isArray(parsed.data_files)) {
+    warnings.push({
+      severity: "action-required",
+      category: "export",
+      sourcePath: manifestPath,
+      message: `Invalid Claude.ai manifest file (missing data_files array): ${manifestPath}`,
+    });
+    return;
+  }
+
+  const baseDir = path.dirname(manifestPath);
+  const missingImportant: string[] = [];
+
+  for (const entry of parsed.data_files) {
+    if (!entry || typeof entry.filename !== "string") continue;
+    const safeName = path.basename(entry.filename);
+    const zipPath = path.join(baseDir, safeName);
+    if (exists(zipPath)) {
+      readZipIntoChunks(zipPath, chunks, warnings);
+    } else if (entry.category === "memories" || entry.category === "projects") {
+      missingImportant.push(safeName);
+    }
+  }
+
+  if (missingImportant.length > 0) {
+    warnings.push({
+      severity: "action-required",
+      category: "export",
+      sourcePath: manifestPath,
+      message: `Missing Claude.ai export zip file(s) alongside manifest: ${missingImportant.join(", ")}.`,
+      suggestion: `Download ${missingImportant.join(" and ")} in your browser while logged in to claude.ai and save them in ${baseDir}, then re-run.`,
+    });
+  }
+}
+
 export function scanClaudeAiExport(exportPath: string): {
   claudeAiExport?: DiscoveredClaudeAiExport;
   warnings: MigrationWarning[];
@@ -196,19 +313,14 @@ export function scanClaudeAiExport(exportPath: string): {
     return { warnings };
   }
 
-  const fileContents = new Map<string, string>();
+  const chunks = new Map<string, string[]>();
 
   if (isDirectory(resolved)) {
-    for (const targetName of [
-      "users.json",
-      "memories.json",
-      "projects.json",
-      "conversations.json",
-    ]) {
+    for (const targetName of TARGET_JSON_FILES) {
       const fullPath = path.join(resolved, targetName);
       if (exists(fullPath)) {
         try {
-          fileContents.set(targetName, fs.readFileSync(fullPath, "utf8"));
+          mergeJsonChunks(chunks, targetName, fs.readFileSync(fullPath, "utf8"));
         } catch {
           warnings.push({
             severity: "warn",
@@ -219,70 +331,89 @@ export function scanClaudeAiExport(exportPath: string): {
         }
       }
     }
-  } else if (resolved.toLowerCase().endsWith(".zip")) {
-    let entries: Record<string, Uint8Array>;
+
+    let dirEntries: string[] = [];
     try {
-      const buf = fs.readFileSync(resolved);
-      entries = unzipSync(new Uint8Array(buf));
-    } catch (err) {
+      dirEntries = fs.readdirSync(resolved).sort();
+    } catch {
       warnings.push({
-        severity: "action-required",
+        severity: "warn",
         category: "export",
         sourcePath: resolved,
-        message: `Failed to unzip Claude.ai export: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Could not list files in export folder: ${resolved}`,
       });
+    }
+
+    const zipFiles = dirEntries.filter((name) =>
+      name.toLowerCase().endsWith(".zip"),
+    );
+    for (const zipName of zipFiles) {
+      readZipIntoChunks(path.join(resolved, zipName), chunks, warnings);
+    }
+
+    if (zipFiles.length === 0) {
+      const manifestName = dirEntries.find(
+        (name) =>
+          name.toLowerCase().startsWith("manifest-") &&
+          name.toLowerCase().endsWith(".json"),
+      );
+      if (manifestName) {
+        inspectManifestFile(path.join(resolved, manifestName), chunks, warnings);
+      }
+    }
+  } else if (resolved.toLowerCase().endsWith(".zip")) {
+    if (!readZipIntoChunks(resolved, chunks, warnings)) {
       return { warnings };
     }
-
-    const targets = new Set([
-      "users.json",
-      "memories.json",
-      "projects.json",
-      "conversations.json",
-    ]);
-
-    for (const [entryName, bytes] of Object.entries(entries)) {
-      const safeRel = sanitizeZipEntryPath(entryName);
-      if (!safeRel) {
-        warnings.push({
-          severity: "warn",
-          category: "export",
-          sourcePath: resolved,
-          message: `Skipped unsafe zip entry path: ${entryName}`,
-        });
-        continue;
-      }
-      const base = path.posix.basename(safeRel);
-      if (targets.has(base) && !fileContents.has(base)) {
-        fileContents.set(base, decoder.decode(bytes));
-      }
-    }
+  } else if (resolved.toLowerCase().endsWith(".json")) {
+    inspectManifestFile(resolved, chunks, warnings);
   } else {
     warnings.push({
       severity: "action-required",
       category: "export",
       sourcePath: resolved,
-      message: `Unsupported export format: expected a .zip file or directory at ${resolved}.`,
+      message: `Unsupported export format: expected a .zip file, a directory, or a manifest-*.json file at ${resolved}.`,
     });
     return { warnings };
   }
 
-  const usersRaw = fileContents.get("users.json");
-  const memoriesRaw = fileContents.get("memories.json");
-  const projectsRaw = fileContents.get("projects.json");
-  const convsRaw = fileContents.get("conversations.json");
+  let user: DiscoveredClaudeAiExport["user"];
+  for (const raw of chunks.get("users.json") ?? []) {
+    const parsedUser = parseUsers(safeJsonParse(raw));
+    if (parsedUser && !user) {
+      user = parsedUser;
+    }
+  }
 
-  const { conversationsMemory, projectMemories } = memoriesRaw
-    ? parseMemories(safeJsonParse(memoriesRaw))
-    : { conversationsMemory: undefined, projectMemories: {} };
+  let conversationsMemory: string | undefined;
+  const projectMemories: Record<string, string> = {};
+  for (const raw of chunks.get("memories.json") ?? []) {
+    const parsed = parseMemories(safeJsonParse(raw));
+    if (parsed.conversationsMemory) {
+      conversationsMemory = conversationsMemory
+        ? `${conversationsMemory}\n\n${parsed.conversationsMemory}`
+        : parsed.conversationsMemory;
+    }
+    Object.assign(projectMemories, parsed.projectMemories);
+  }
+
+  const projects: ClaudeAiProject[] = [];
+  for (const raw of chunks.get("projects.json") ?? []) {
+    projects.push(...parseProjects(safeJsonParse(raw)));
+  }
+
+  const conversations: ClaudeAiConversation[] = [];
+  for (const raw of chunks.get("conversations.json") ?? []) {
+    conversations.push(...parseConversations(safeJsonParse(raw)));
+  }
 
   const claudeAiExport: DiscoveredClaudeAiExport = {
     sourcePath: resolved,
-    user: usersRaw ? parseUsers(safeJsonParse(usersRaw)) : undefined,
+    user,
     conversationsMemory,
     projectMemories,
-    projects: projectsRaw ? parseProjects(safeJsonParse(projectsRaw)) : [],
-    conversations: convsRaw ? parseConversations(safeJsonParse(convsRaw)) : [],
+    projects,
+    conversations,
   };
 
   return { claudeAiExport, warnings };
